@@ -125,6 +125,58 @@ function extractDriveId(url) {
   return "";
 }
 
+function formatBangkokDateTime(val) {
+  if (val === undefined || val === null) return "";
+  if (val instanceof Date) {
+    if (isNaN(val.getTime())) return "";
+    return new Intl.DateTimeFormat("th-TH", {
+      timeZone: "Asia/Bangkok",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    }).format(val).replace(",", "");
+  }
+  const s = val.toString().trim();
+  if (!s) return "";
+
+  if (/^\d{1,2}\/\d{1,2}\/2[456]\d{2}/.test(s)) {
+    return s;
+  }
+
+  let parsed = null;
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}:\d{2}/.test(s)) {
+    let iso = s.replace(" ", "T");
+    if (!/(Z|[+-]\d{2}:?\d{2})$/i.test(iso)) {
+      iso += "+07:00";
+    }
+    parsed = new Date(iso);
+  } else if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+    parsed = new Date(s + "T00:00:00+07:00");
+  }
+
+  if (parsed && !isNaN(parsed.getTime())) {
+    return new Intl.DateTimeFormat("th-TH", {
+      timeZone: "Asia/Bangkok",
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false
+    }).format(parsed).replace(",", "");
+  }
+  return s;
+}
+
+function getNowBangkokString() {
+  return formatBangkokDateTime(new Date());
+}
+
 function normalizeDriveImageUrl(url) {
   const s = (url || "").toString().trim();
   if (!s) return "";
@@ -1645,7 +1697,7 @@ function displayInvitedMonk(monk, fromHeldCard = false) {
           if (proxyWalkin.id) extraParts.push(`รหัส ${proxyWalkin.id}`);
           if (proxyWalkin.temple) extraParts.push(`วัด: ${proxyWalkin.temple}`);
           if (proxyWalkin.phone && proxyWalkin.phone !== "-") extraParts.push(`โทร: ${proxyWalkin.phone}`);
-          if (proxyWalkin.registeredAt) extraParts.push(`เวลา: ${proxyWalkin.registeredAt}`);
+          if (proxyWalkin.registeredAt) extraParts.push(`เวลา: ${formatBangkokDateTime(proxyWalkin.registeredAt)}`);
         }
         const warnNote = monk.status !== "ลงทะเบียนแล้ว"
           ? " ⚠️ กรุณาตรวจสอบ: พระนอกรายชื่อมารับของชำร่วยแทนไปแล้ว (หากพระที่นิมนต์มาด้วยตนเอง ไม่ต้องแจกของชำร่วยซ้ำ)"
@@ -1678,7 +1730,7 @@ function displayInvitedMonk(monk, fromHeldCard = false) {
     }
   }
 
-  document.getElementById("infoMonkTime").textContent = monk.registeredAt || "ยังไม่ได้ลงทะเบียน";
+  document.getElementById("infoMonkTime").textContent = formatBangkokDateTime(monk.registeredAt) || "ยังไม่ได้ลงทะเบียน";
 
   const btnConfirm = document.getElementById("btnConfirmMonkRegistration");
   if (monk.status === "ลงทะเบียนแล้ว") {
@@ -1695,7 +1747,7 @@ function displayInvitedMonk(monk, fromHeldCard = false) {
 }
 
 function confirmMonkRegistration(monk) {
-  const now = new Date().toLocaleString("th-TH");
+  const now = getNowBangkokString();
 
   // Read latest value from infoMonkIdCard or monkIdCardInput
   const idCardInput = document.getElementById("infoMonkIdCard");
@@ -1895,7 +1947,7 @@ function displayWalkinMonkForm(searchCard, walkinObj = null, cardData = null) {
     if (bannerBox) bannerBox.style.background = "#eff6ff";
     if (bannerBox) bannerBox.style.borderLeftColor = "#3b82f6";
     if (bannerTitle) bannerTitle.textContent = "1.4 ตรวจพบข้อมูลพระนอกรายชื่อเดิม";
-    if (bannerDesc) bannerDesc.textContent = `เลขประจำตัวประชาชนนี้เคยลงทะเบียนแล้วเมื่อ ${existing.registeredAt || '-'} (รหัส ${existing.id}) ระบบจะอัปเดตข้อมูลเดิม`;
+    if (bannerDesc) bannerDesc.textContent = `เลขประจำตัวประชาชนนี้เคยลงทะเบียนแล้วเมื่อ ${formatBangkokDateTime(existing.registeredAt) || '-'} (รหัส ${existing.id}) ระบบจะอัปเดตข้อมูลเดิม`;
 
     if (badgeStatus) {
       badgeStatus.style.display = "inline-block";
@@ -2179,7 +2231,7 @@ function saveWalkinMonk() {
     return;
   }
 
-  const now = new Date().toLocaleString("th-TH");
+  const now = getNowBangkokString();
   const photoSrc = document.getElementById("walkinMonkPhoto")?.src || "";
   const walkinPhoto = (state.pendingMonkCardData && state.pendingMonkCardData.photo)
     ? state.pendingMonkCardData.photo
@@ -2743,7 +2795,7 @@ function confirmLayRegistration() {
     }
   }
 
-  const now = new Date().toLocaleString("th-TH");
+  const now = getNowBangkokString();
   const primaryKeyLabel = cleanId ? `เลขบัตร: ${idCard}` : `เบอร์โทร: ${phoneRaw}`;
   const previewSrc = document.getElementById("layCardPhotoPreview")?.src || "";
   const layPhoto = state.currentLayPhoto || (previewSrc.startsWith("data:image") ? previewSrc : "");
@@ -3115,7 +3167,7 @@ function confirmSlipReceive() {
   }
 
   const amount = parseInt(document.getElementById("slipRecAmount").value) || 0;
-  const now = new Date().toLocaleString("th-TH");
+  const now = getNowBangkokString();
 
   // ตรวจสอบว่ารับใบปวารณาไปแล้วหรือยัง (1 รูป รับได้ 1 ครั้ง; หากมีเปลี่ยนแปลงให้เป็นการอัปเดต)
   const existingSlipIndex = state.slips.findIndex(s =>
@@ -3341,7 +3393,7 @@ function renderReportTable() {
         <td><span class="status-badge ${isReg ? 'registered' : 'available'}">${m.status}</span></td>
         <td><span class="status-badge ${isSouv ? 'registered' : 'available'}">${isSouv ? 'รับของชำร่วยแล้ว' : 'ยังไม่ได้รับ'}</span></td>
         <td style="color: ${proxyName ? '#92400e' : '#94a3b8'}; font-weight: ${proxyName ? '600' : '400'};">${proxyName || '-'}</td>
-        <td>${m.registeredAt || '-'}</td>
+        <td>${formatBangkokDateTime(m.registeredAt) || '-'}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -3377,7 +3429,7 @@ function renderReportTable() {
         <td>${m.province}</td>
         <td>${m.phone}</td>
         <td style="color: ${m.proxyForName ? '#92400e' : '#94a3b8'}; font-weight: ${m.proxyForName ? '600' : '400'};">${m.proxyForName || '-'}</td>
-        <td>${m.registeredAt}</td>
+        <td>${formatBangkokDateTime(m.registeredAt) || '-'}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -3408,7 +3460,7 @@ function renderReportTable() {
         <td>${l.address}</td>
         <td>${l.phone}</td>
         <td>${l.emergencyPhone}</td>
-        <td>${l.registeredAt}</td>
+        <td>${formatBangkokDateTime(l.registeredAt) || '-'}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -3435,7 +3487,7 @@ function renderReportTable() {
         <td>${s.temple}</td>
         <td>${s.branch || "-"}</td>
         <td style="font-weight:700; color:#166534;">${(s.amount && s.amount > 0) ? `${s.amount.toLocaleString()} บาท` : "-"}</td>
-        <td>${s.receivedAt}</td>
+        <td>${formatBangkokDateTime(s.receivedAt) || '-'}</td>
       `;
       tbody.appendChild(tr);
     });
@@ -3462,25 +3514,25 @@ function exportDataToCsv() {
       const proxyName = findProxyWalkinForInvitedMonk(m).proxyName;
       const isSouv = (m.status === "ลงทะเบียนแล้ว" || m.souvenirStatus === "รับของชำร่วยแล้ว" || proxyName !== "") ? "รับของชำร่วยแล้ว" : "ยังไม่ได้รับ";
       const combined = formatHotelWithSouvenir(m.hotel, m.souvenirType);
-      csvContent += `"${m.id}","${m.name || ''}","${m.temple || ''}","${m.branch || ''}","${m.province || ''}","${m.vassa || 0}","${m.hotel || ''}","${m.souvenirType || ''}","${combined}","${m.status}","${isSouv}","${proxyName}","${m.registeredAt || ''}"\n`;
+      csvContent += `"${m.id}","${m.name || ''}","${m.temple || ''}","${m.branch || ''}","${m.province || ''}","${m.vassa || 0}","${m.hotel || ''}","${m.souvenirType || ''}","${combined}","${m.status}","${isSouv}","${proxyName}","${formatBangkokDateTime(m.registeredAt) || ''}"\n`;
     });
   } else if (state.activeReportTab === "walkin") {
     filename = "ลงทะเบียนพระนอกรายชื่อ.csv";
     csvContent += "รหัส,ชื่อ_ฉายา,วัด,พรรษา,จังหวัด,เบอร์โทรศัพท์,ชื่อพระที่รับแทน,เวลาลงทะเบียน\n";
     state.walkinMonks.forEach(m => {
-      csvContent += `"${m.id}","${m.name || ''}","${m.temple || ''}","${m.vassa || 0}","${m.province || ''}","${m.phone || ''}","${m.proxyForName || ''}","${m.registeredAt || ''}"\n`;
+      csvContent += `"${m.id}","${m.name || ''}","${m.temple || ''}","${m.vassa || 0}","${m.province || ''}","${m.phone || ''}","${m.proxyForName || ''}","${formatBangkokDateTime(m.registeredAt) || ''}"\n`;
     });
   } else if (state.activeReportTab === "lay") {
     filename = "ลงทะเบียนญาติโยม.csv";
     csvContent += "รหัส,ชื่อ_นามสกุล,เลขบัตรประชาชน,เพศ,ที่อยู่,เบอร์โทร,เบอร์ฉุกเฉิน,เวลาลงทะเบียน\n";
     state.laypeople.forEach(l => {
-      csvContent += `"${l.id}","${l.name}","${l.idCard}","${l.gender}","${l.address}","${l.phone}","${l.emergencyPhone}","${l.registeredAt}"\n`;
+      csvContent += `"${l.id}","${l.name}","${l.idCard}","${l.gender}","${l.address}","${l.phone}","${l.emergencyPhone}","${formatBangkokDateTime(l.registeredAt) || ''}"\n`;
     });
   } else if (state.activeReportTab === "slips") {
     filename = "บันทึกการรับใบปวารณา.csv";
     csvContent += "รหัสรายการ,ชื่อพระ,ชื่อวัด,สาขา,จำนวนปัจจัย,เวลาที่รับ\n";
     state.slips.forEach(s => {
-      csvContent += `"${s.txId}","${s.monkName}","${s.temple}","${s.branch || ''}","${s.amount}","${s.receivedAt}"\n`;
+      csvContent += `"${s.txId}","${s.monkName}","${s.temple}","${s.branch || ''}","${s.amount}","${formatBangkokDateTime(s.receivedAt) || ''}"\n`;
     });
   }
 
@@ -3686,7 +3738,7 @@ async function fetchLiveDataFromSheet(notify = false) {
             proxyForId: resolvedProxyId,
             photo: photoCandidate,
             status: w["สถานะลงทะเบียน"] || w["สถานะ"] || "ลงทะเบียนแล้ว",
-            registeredAt: w["เวลาที่ลงทะเบียน"] || w["เวลาลงทะเบียน"] || w.registeredAt || ""
+            registeredAt: formatBangkokDateTime(w["เวลาที่ลงทะเบียน"] || w["เวลาลงทะเบียน"] || w.registeredAt || "")
           });
         });
 
@@ -3759,7 +3811,7 @@ async function fetchLiveDataFromSheet(notify = false) {
                 souvenirProxyBy: proxyReceiverName,
                 status: isReg ? "ลงทะเบียนแล้ว" : "ยังไม่ลงทะเบียน",
                 slipStatus: (sl === "รับแล้ว") ? "รับแล้ว" : "ยังไม่ได้รับ",
-                registeredAt: isReg ? (live["เวลาที่ลงทะเบียน"] || live.registeredAt || "") : ""
+                registeredAt: isReg ? formatBangkokDateTime(live["เวลาที่ลงทะเบียน"] || live.registeredAt || "") : ""
               };
             });
           } else {
@@ -3819,7 +3871,7 @@ async function fetchLiveDataFromSheet(notify = false) {
                 amount: rawAmount || 0,
                 status: isReg ? "ลงทะเบียนแล้ว" : "ยังไม่ลงทะเบียน",
                 slipStatus: (sl === "รับแล้ว") ? "รับแล้ว" : "ยังไม่ได้รับ",
-                registeredAt: isReg ? (m["เวลาที่ลงทะเบียน"] || m.registeredAt || "") : ""
+                registeredAt: isReg ? formatBangkokDateTime(m["เวลาที่ลงทะเบียน"] || m.registeredAt || "") : ""
               };
             });
           }
@@ -3887,7 +3939,7 @@ async function fetchLiveDataFromSheet(notify = false) {
             phone: lPhoneRaw,
             emergencyPhone: l["เบอร์ติดต่อฉุกเฉิน"] || l.emergencyPhone || "-",
             photo: photoCandidate,
-            registeredAt: l["เวลาที่ลงทะเบียน"] || l["เวลาลงทะเบียน"] || l.registeredAt || ""
+            registeredAt: formatBangkokDateTime(l["เวลาที่ลงทะเบียน"] || l["เวลาลงทะเบียน"] || l.registeredAt || "")
           });
         });
 
@@ -3912,7 +3964,7 @@ async function fetchLiveDataFromSheet(notify = false) {
             receiverName: s["ชื่อผู้มารับเงิน"] || s.receiverName,
             receiverPhone: s["เบอร์ติดต่อผู้รับ"] || s.receiverPhone,
             status: s["สถานะการรับ"] || s.status,
-            receivedAt: s["วันเวลาที่รับ"] || s.receivedAt,
+            receivedAt: formatBangkokDateTime(s["วันเวลาที่รับ"] || s.receivedAt || ""),
             photoUrl: s["ลิงก์รูปถ่ายผู้รับ"] || s.photoUrl || ""
           };
         });
@@ -3935,9 +3987,9 @@ async function fetchLiveDataFromSheet(notify = false) {
       renderSlipMonksTable();
       renderReportTable();
 
-      // บันทึกเวลาซิงก์ล่าสุด
+      // บันทึกเวลาซิงก์ล่าสุด (GMT+7 Asia/Bangkok)
       const now = new Date();
-      const timeStr = now.toLocaleTimeString('th-TH', { hour12: false });
+      const timeStr = now.toLocaleTimeString('th-TH', { timeZone: 'Asia/Bangkok', hour12: false });
       const lastSyncedEl = document.getElementById("lastSyncedTime");
       if (lastSyncedEl) lastSyncedEl.textContent = `(ซิงก์ล่าสุด: ${timeStr})`;
 

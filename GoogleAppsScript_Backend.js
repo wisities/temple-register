@@ -478,7 +478,7 @@ function registerMonk(ss, data) {
       sheet.getRange(foundRow, colStatus).setValue("ลงทะเบียนแล้ว");
     }
     if (colTime > 0) {
-      sheet.getRange(foundRow, colTime).setValue(now);
+      sheet.getRange(foundRow, colTime).setNumberFormat("@").setValue(now);
     }
     if (colSouvenirStatus > 0) {
       sheet.getRange(foundRow, colSouvenirStatus).setValue("รับของชำร่วยแล้ว");
@@ -673,6 +673,7 @@ function registerWalkinMonk(ss, data) {
 
     sheet.getRange(primaryRowIndex, 2, 1, 1).setNumberFormat("@");
     sheet.getRange(primaryRowIndex, 7, 1, 1).setNumberFormat("@");
+    sheet.getRange(primaryRowIndex, 9, 1, 1).setNumberFormat("@");
     sheet.getRange(primaryRowIndex, 1, 1, updatedRow.length).setValues([updatedRow]);
 
     // หากมีการเปลี่ยนแปลงหรือลบชื่อพระที่รับแทนเดิม ให้ตรวจสอบคืนสถานะของรูปเดิม
@@ -737,6 +738,7 @@ function registerWalkinMonk(ss, data) {
   const appendedRowIdx = sheet.getLastRow();
   sheet.getRange(appendedRowIdx, 2, 1, 1).setNumberFormat("@");
   sheet.getRange(appendedRowIdx, 7, 1, 1).setNumberFormat("@");
+  sheet.getRange(appendedRowIdx, 9, 1, 1).setNumberFormat("@");
 
   // หากมีระบุพระที่รับแทน ให้อัปเดตสถานะรับของชำร่วยในชีตพระสงฆ์ที่นิมนต์ทันที
   if (proxyForName || proxyForId) {
@@ -860,6 +862,7 @@ function registerLayperson(ss, data) {
       photoUrl
     ];
 
+    sheet.getRange(foundRowIndex, 9, 1, 1).setNumberFormat("@");
     sheet.getRange(foundRowIndex, 1, 1, updatedRow.length).setValues([updatedRow]);
 
     return {
@@ -909,6 +912,7 @@ function registerLayperson(ss, data) {
   ];
 
   sheet.appendRow(newRow);
+  sheet.getRange(sheet.getLastRow(), 9, 1, 1).setNumberFormat("@");
   return {
     status: "success",
     isUpdate: false,
@@ -1035,6 +1039,7 @@ function receiveSlip(ss, data) {
       now,
       finalPhotoUrl
     ];
+    sheet.getRange(primaryRow, 10, 1, 1).setNumberFormat("@");
     sheet.getRange(primaryRow, 1, 1, updatedRow.length).setValues([updatedRow]);
 
     if (matchingSlipRows.length > 1) {
@@ -1061,6 +1066,7 @@ function receiveSlip(ss, data) {
   ];
 
   sheet.appendRow(row);
+  sheet.getRange(sheet.getLastRow(), 10, 1, 1).setNumberFormat("@");
 
   return { status: "success", isUpdate: false, txId: txId, message: "บันทึกการรับใบปวารณาสำเร็จ", photoUrl: photoUrl, receivedAt: now };
 }
@@ -1105,7 +1111,11 @@ function getSheetDataAsJson(ss, sheetName) {
     for (let j = 0; j < headers.length; j++) {
       const hName = String(headers[j] || "").trim();
       if (hName) {
-        obj[hName] = row[j];
+        let cellVal = row[j];
+        if (cellVal instanceof Date) {
+          cellVal = Utilities.formatDate(cellVal, "Asia/Bangkok", hName.indexOf("เกิด") !== -1 ? "dd/MM/yyyy" : "yyyy-MM-dd HH:mm:ss");
+        }
+        obj[hName] = cellVal;
       }
     }
     // สำหรับชีตพระสงฆ์ที่นิมนต์: ดึงคอลัมน์ J, K, O, P, Q ให้แม่นยำ 100%

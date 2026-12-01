@@ -428,8 +428,7 @@ function initData() {
     const proxyReceiverName = (matchedProxy && matchedProxy.name)
       ? matchedProxy.name.toString().trim()
       : (saved && saved.souvenirProxyBy ? saved.souvenirProxyBy.toString().trim() : "");
-    const monkNum = parseInt((im.id || "").replace("MK", "")) || 1;
-    const realPhoto = im.photo || `assets/monks/monk_row_${monkNum + 1}.jpg`;
+    const realPhoto = (im.photo && !im.photo.includes("monk_avatar.jpg")) ? im.photo : "";
     const colKValue = (im.slipRight || im._colK || im["สิทธิ์รับใบปวารณา"] || (im.allowSlip ? "มีสิทธิ์" : "") || "").toString().trim();
     const colIValue = (im.phone && im.phone !== "-") ? im.phone.toString().trim() : "";
     const colJValue = (im.hotel && im.hotel !== "#N/A" && im.hotel !== "0") ? im.hotel.toString().trim() : "";
@@ -1591,14 +1590,26 @@ function displayInvitedMonk(monk, fromHeldCard = false) {
     statusBadge.textContent = "• พร้อมลงทะเบียน";
   }
 
+  const photoWrap = document.getElementById("infoMonkPhotoWrap");
   const photoElem = document.getElementById("infoMonkPhoto");
   if (photoElem) {
-    const monkNum = parseInt((monk.id || "").replace("MK", "")) || 1;
-    const realPhoto = `assets/monks/monk_row_${monkNum + 1}.jpg`;
-    photoElem.src = (monk.photo && !monk.photo.includes("monk_avatar.jpg")) ? monk.photo : realPhoto;
-    photoElem.onerror = () => {
-      photoElem.src = "assets/monk_avatar.jpg";
-    };
+    const rawPhoto = (monk.photo || "").toString().trim();
+    const hasSheetPhoto = rawPhoto !== "" && !rawPhoto.includes("monk_avatar.jpg");
+    if (hasSheetPhoto) {
+      photoElem.onerror = () => {
+        photoElem.src = "";
+        photoElem.style.display = "none";
+        if (photoWrap) photoWrap.style.display = "none";
+      };
+      photoElem.src = normalizeDriveImageUrl(rawPhoto);
+      photoElem.style.display = "block";
+      if (photoWrap) photoWrap.style.display = "block";
+    } else {
+      photoElem.onerror = null;
+      photoElem.src = "";
+      photoElem.style.display = "none";
+      if (photoWrap) photoWrap.style.display = "none";
+    }
   }
 
   document.getElementById("infoMonkName").textContent = monk.name || "-";
@@ -3771,8 +3782,7 @@ async function fetchLiveDataFromSheet(notify = false) {
               const nameKey = (im.name || "").toString().trim();
               const live = nameKey ? liveByName[nameKey] : null;
               const matchedProxy = nameKey ? proxyByTargetMap.get(nameKey) : null;
-              const monkNum = parseInt((im.id || "").replace("MK", "")) || (idx + 1);
-              const realPhoto = im.photo || `assets/monks/monk_row_${monkNum + 1}.jpg`;
+              const realPhoto = (im.photo && !im.photo.includes("monk_avatar.jpg")) ? im.photo : "";
 
               if (!live) {
                 const proxyReceiverName = (matchedProxy && matchedProxy.name) ? matchedProxy.name.toString().trim() : "";
@@ -3820,8 +3830,10 @@ async function fetchLiveDataFromSheet(notify = false) {
               const mName = (m["ชื่อ / ฉายา"] || m.name || "").toString().trim();
               const seedMatch = mName ? seedByName[mName] : null;
               const matchedProxy = mName ? proxyByTargetMap.get(mName) : null;
-              const monkNum = parseInt((m.id || m["รหัส"] || "").replace("MK", "")) || (idx + 1);
-              const realPhoto = (seedMatch && seedMatch.photo) ? seedMatch.photo : `assets/monks/monk_row_${monkNum + 1}.jpg`;
+              const sheetPhotoRaw = (m["ลิงก์รูปถ่าย"] || m["รูปถ่าย"] || m["รูป"] || m["ภาพ"] || "").toString().trim();
+              const realPhoto = (sheetPhotoRaw && !sheetPhotoRaw.startsWith("=IMAGE") && !sheetPhotoRaw.includes("monk_avatar.jpg"))
+                ? sheetPhotoRaw
+                : ((seedMatch && seedMatch.photo && !seedMatch.photo.includes("monk_avatar.jpg")) ? seedMatch.photo : "");
 
               const rawColJ = (m._colJ !== undefined && m._colJ !== null) ? m._colJ : m["ที่พัก / โรงแรม"];
               const rawHotel = (rawColJ !== undefined && rawColJ !== null) ? rawColJ.toString().trim() : "";
@@ -4014,10 +4026,9 @@ window.resetAllRegistrations = function () {
 
   const initialList = window.INITIAL_MONKS_DATA || [];
   state.monks = initialList.map(im => {
-    const monkNum = parseInt(im.id.replace("MK", "")) || 1;
     return {
       ...im,
-      photo: im.photo || `assets/monks/monk_row_${monkNum + 1}.jpg`,
+      photo: (im.photo && !im.photo.includes("monk_avatar.jpg")) ? im.photo : "",
       status: "ยังไม่ลงทะเบียน",
       souvenirStatus: "ยังไม่ได้รับ",
       souvenirProxyBy: "",

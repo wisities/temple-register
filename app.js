@@ -18,6 +18,7 @@ const state = {
   currentSelectedMonk: null,
   currentSlipMonk: null,
   editingWalkinId: null,
+  selectedWalkinProxyMonk: null,
   editingLayId: null,
   webcamStream: null,
   receiverPhotoBase64: "",
@@ -287,53 +288,110 @@ window.clearRegistrationScreens = clearRegistrationScreens;
  * Data Initialization & Persistence
  * --------------------------------------------------------------------------
  */
+function formatHotelWithSouvenir(hotel, souvenirType) {
+  const h = (hotel || "").toString().trim();
+  const s = (souvenirType || "").toString().trim();
+  if (h && s) {
+    if (h.endsWith(`/ ${s}`) || h.endsWith(`/${s}`)) return h;
+    return `${h} / ${s}`;
+  }
+  if (!h && s) {
+    return `- / ${s}`;
+  }
+  return h;
+}
+
+function parseHotelWithSouvenir(combinedInput, fallbackSouvenirType = "") {
+  const raw = (combinedInput || "").toString().trim();
+  if (!raw) {
+    return { hotel: "", souvenirType: (fallbackSouvenirType || "").toString().trim() };
+  }
+  if (raw.includes("/")) {
+    const parts = raw.split("/");
+    const right = parts.pop().trim();
+    const left = parts.join("/").trim();
+    return {
+      hotel: (left === "-" ? "" : left),
+      souvenirType: right || (fallbackSouvenirType || "").toString().trim()
+    };
+  }
+  return {
+    hotel: (raw === "-" ? "" : raw),
+    souvenirType: (fallbackSouvenirType || "").toString().trim()
+  };
+}
+
 function initData() {
-  // Always prioritize clean data from monks_data.js and merge registration statuses
+  // Always prioritize clean data from monks_data.js (1 ธันวาคม 69) and merge registration statuses by monk name
   const initialList = window.INITIAL_MONKS_DATA || [];
   const savedMonks = localStorage.getItem("TEMPLE_MONKS_DATA");
-  let savedMap = {};
+  let savedByName = {};
   if (savedMonks) {
     try {
       const arr = JSON.parse(savedMonks);
-      arr.forEach(sm => { if (sm && sm.id) savedMap[sm.id] = sm; });
+      arr.forEach(sm => {
+        const key = (sm && sm.name) ? sm.name.toString().trim() : "";
+        if (key) savedByName[key] = sm;
+      });
     } catch (e) { }
   }
 
+  // Load walkin monks first so we can cross-check proxy souvenir status
+  const savedWalkin = localStorage.getItem("TEMPLE_WALKIN_DATA");
+  state.walkinMonks = savedWalkin ? JSON.parse(savedWalkin) : [];
+  const proxyReceivedNames = new Set(
+    (state.walkinMonks || [])
+      .map(w => (w && w.proxyForName ? w.proxyForName.toString().trim() : ""))
+      .filter(Boolean)
+  );
+
   state.monks = initialList.map(im => {
-    const saved = savedMap[im.id];
-    const monkNum = parseInt(im.id.replace("MK", "")) || 1;
-    const realPhoto = `assets/monks/monk_row_${monkNum + 1}.jpg`;
+    const nameKey = (im.name || "").toString().trim();
+    const saved = nameKey ? savedByName[nameKey] : null;
+    const monkNum = parseInt((im.id || "").replace("MK", "")) || 1;
+    const realPhoto = im.photo || `assets/monks/monk_row_${monkNum + 1}.jpg`;
     const colKValue = (im.slipRight || im._colK || im["สิทธิ์รับใบปวารณา"] || (im.allowSlip ? "มีสิทธิ์" : "") || "").toString().trim();
     const colIValue = (im.phone && im.phone !== "-") ? im.phone.toString().trim() : "";
-    const colJValue = (im.hotel && !im.hotel.includes("สิรินธร") && !im.hotel.includes("ธรรมรุจ")) ? im.hotel.toString().trim() : "";
+    const colJValue = (im.hotel && im.hotel !== "#N/A" && im.hotel !== "0") ? im.hotel.toString().trim() : "";
+    const souvType = (im.souvenirType || "").toString().trim();
 
     if (saved) {
+      const isReg = saved.status === "ลงทะเบียนแล้ว";
+      const souvStatus = (isReg || saved.souvenirStatus === "รับของชำร่วยแล้ว" || (nameKey && proxyReceivedNames.has(nameKey)))
+        ? "รับของชำร่วยแล้ว"
+        : "ยังไม่ได้รับ";
       return {
         ...im,
-        ...saved,
         photo: realPhoto,
         idCard: (saved.idCard && !saved.idCard.startsWith("1-0000-00000-")) ? saved.idCard : (im.idCard || ""),
-        hotel: (saved.hotel !== undefined && saved.hotel !== null && saved.hotel !== "") ? saved.hotel : colJValue,
+        hotel: (isReg && saved.hotel !== undefined && saved.hotel !== null && saved.hotel !== "") ? saved.hotel : colJValue,
+        souvenirType: souvType || saved.souvenirType || "",
+        souvenirStatus: souvStatus,
         slipRight: colKValue,
-        phone: (saved.phone !== undefined && saved.phone !== null && saved.phone !== "" && saved.phone !== "-") ? saved.phone : colIValue,
+        allowSlip: colKValue.includes("มีสิทธิ์"),
+        phone: (isReg && saved.phone !== undefined && saved.phone !== null && saved.phone !== "" && saved.phone !== "-") ? saved.phone : colIValue,
+        status: isReg ? "ลงทะเบียนแล้ว" : "ยังไม่ลงทะเบียน",
+        slipStatus: saved.slipStatus || "ยังไม่ได้รับ",
+        registeredAt: isReg ? (saved.registeredAt || null) : null,
         amount: saved.amount || 0
       };
     }
+
+    const souvStatusInit = (nameKey && proxyReceivedNames.has(nameKey)) ? "รับของชำร่วยแล้ว" : (im.souvenirStatus || "ยังไม่ได้รับ");
     return {
       ...im,
       photo: realPhoto,
       idCard: im.idCard || "",
       hotel: colJValue,
+      souvenirType: souvType,
+      souvenirStatus: souvStatusInit,
       slipRight: colKValue,
+      allowSlip: colKValue.includes("มีสิทธิ์"),
       phone: colIValue,
       amount: 0
     };
   });
   saveLocal("TEMPLE_MONKS_DATA", state.monks);
-
-  // Load walkin monks
-  const savedWalkin = localStorage.getItem("TEMPLE_WALKIN_DATA");
-  state.walkinMonks = savedWalkin ? JSON.parse(savedWalkin) : [];
 
   // Load laypeople (เคลียร์ข้อมูลตัวอย่างออกจากระบบตามคำสั่งผู้ใช้)
   const savedLay = localStorage.getItem("TEMPLE_LAY_DATA");
@@ -1203,6 +1261,9 @@ function setupMonkWorkflow() {
     });
   }
 
+  // Walkin Proxy Checkbox & Live Search (รับแทนพระที่นิมนต์ Column C ที่ยังไม่ได้รับของชำร่วย)
+  setupWalkinProxyControls();
+
   // Live validation on Walkin Citizen ID input (Primary Key: ตัวเลข 13 หลักเท่านั้น)
   const inputWalkinId = document.getElementById("walkinIdCard");
   if (inputWalkinId) {
@@ -1458,16 +1519,27 @@ function displayInvitedMonk(monk, fromHeldCard = false) {
     };
   }
 
-  document.getElementById("infoMonkName").textContent = monk.name;
-  document.getElementById("infoMonkTemple").textContent = monk.temple;
-  document.getElementById("infoMonkProvince").textContent = `${monk.province} (${monk.branch || 'สาขากลาง'})`;
-  document.getElementById("infoMonkVassa").textContent = `${monk.vassa} พรรษา`;
+  document.getElementById("infoMonkName").textContent = monk.name || "-";
+  document.getElementById("infoMonkTemple").textContent = monk.temple || "-";
+  const provText = monk.province ? `${monk.province} (${monk.branch || '-'})` : (monk.branch || '-');
+  document.getElementById("infoMonkProvince").textContent = provText;
+  document.getElementById("infoMonkVassa").textContent = `${monk.vassa || 0} พรรษา`;
 
-  // ที่พัก / โรงแรม: แสดงตามคอลัมน์ J (แก้ไขได้ ถ้าไม่มีข้อความใดในนั้นก็ว่างไว้)
+  // ที่พัก / ของที่ระลึก: แสดงรูปแบบ "ที่พัก / type ของชำร่วย"
   const hotelElem = document.getElementById("infoMonkHotel");
-  const hotelVal = (monk.hotel || "").toString().trim();
+  const souvBadge = document.getElementById("infoMonkSouvenirBadge");
+  const souvType = (monk.souvenirType || "").toString().trim();
+  const combinedHotelSouv = formatHotelWithSouvenir(monk.hotel, souvType);
   if (hotelElem) {
-    hotelElem.value = hotelVal;
+    hotelElem.value = combinedHotelSouv;
+  }
+  if (souvBadge) {
+    if (souvType) {
+      souvBadge.style.display = "inline-block";
+      souvBadge.textContent = `🎁 ของชำร่วย: ${souvType}`;
+    } else {
+      souvBadge.style.display = "none";
+    }
   }
 
   // สิทธิ์รับใบปวารณา: แสดงตามข้อความในคอลัมน์ K (Fixed แก้ไขไม่ได้ ถ้าไม่มีข้อความใดในนั้นก็ว่างไว้)
@@ -1476,7 +1548,7 @@ function displayInvitedMonk(monk, fromHeldCard = false) {
     ? monk.slipRight.toString().trim()
     : (monk._colK || monk["สิทธิ์รับใบปวารณา"] || (monk.allowSlip ? "มีสิทธิ์" : "") || "").toString().trim();
   if (slipElem) {
-    slipElem.textContent = slipVal;
+    slipElem.textContent = slipVal || "-";
   }
 
   // เบอร์โทรศัพท์ติดต่อ: แสดงตามคอลัมน์ I (แก้ไขได้ ถ้าไม่มีข้อความใดในนั้นก็ว่างไว้)
@@ -1513,6 +1585,13 @@ function displayInvitedMonk(monk, fromHeldCard = false) {
   statusElem.className = monk.status === "ลงทะเบียนแล้ว" ? "status-badge registered" : "status-badge available";
   statusElem.textContent = monk.status === "ลงทะเบียนแล้ว" ? "✓ ลงทะเบียนเรียบร้อยแล้ว" : "• พร้อมยืนยันลงทะเบียน";
 
+  const souvStatusElem = document.getElementById("infoMonkSouvenirStatus");
+  const isSouvReceived = (monk.status === "ลงทะเบียนแล้ว" || monk.souvenirStatus === "รับของชำร่วยแล้ว");
+  if (souvStatusElem) {
+    souvStatusElem.className = isSouvReceived ? "status-badge registered" : "status-badge available";
+    souvStatusElem.textContent = isSouvReceived ? "✓ รับของชำร่วยแล้ว" : "• ยังไม่ได้รับ";
+  }
+
   document.getElementById("infoMonkTime").textContent = monk.registeredAt || "ยังไม่ได้ลงทะเบียน";
 
   const btnConfirm = document.getElementById("btnConfirmMonkRegistration");
@@ -1538,11 +1617,13 @@ function confirmMonkRegistration(monk) {
   const newCard = (idCardInput && idCardInput.value.trim()) || (topCardInput && topCardInput.value.trim()) || (monk.idCard || "");
   const cleanNewCard = newCard.replace(/[-\s]/g, "").trim();
 
-  // Read editable hotel and phone inputs (slipRight is Fixed from Column K)
+  // Read editable hotel/souvenir and phone inputs (slipRight is Fixed from Column K)
   const hotelInput = document.getElementById("infoMonkHotel");
   const phoneInput = document.getElementById("infoMonkPhone");
 
-  const editedHotel = hotelInput ? hotelInput.value.trim() : (monk.hotel || "");
+  const parsedHotel = hotelInput
+    ? parseHotelWithSouvenir(hotelInput.value, monk.souvenirType)
+    : { hotel: monk.hotel || "", souvenirType: monk.souvenirType || "" };
   const editedPhone = phoneInput ? phoneInput.value.trim() : (monk.phone || "");
 
   // ตรวจสอบความซ้ำซ้อนของเลขบัตรประชาชน (Primary Key ห้ามซ้ำกับพระรูปอื่น)
@@ -1562,10 +1643,12 @@ function confirmMonkRegistration(monk) {
   if (newCard) {
     monk.idCard = newCard;
   }
-  monk.hotel = editedHotel;
+  monk.hotel = parsedHotel.hotel;
+  monk.souvenirType = parsedHotel.souvenirType;
   monk.phone = editedPhone;
 
   monk.status = "ลงทะเบียนแล้ว";
+  monk.souvenirStatus = "รับของชำร่วยแล้ว"; // Auto อัปเดตสถานะรับของชำร่วยเมื่อลงทะเบียน
   monk.registeredAt = now;
 
   saveLocal("TEMPLE_MONKS_DATA", state.monks);
@@ -1574,14 +1657,16 @@ function confirmMonkRegistration(monk) {
   renderSlipMonksTable();
   renderReportTable();
 
-  showToast(`บันทึกข้อมูล ${monk.name} สำเร็จ! ${monk.idCard ? '(เลขบัตร: ' + monk.idCard + ')' : ''}`, "success");
+  const displayHotelSouv = formatHotelWithSouvenir(monk.hotel, monk.souvenirType) || "-";
+  showToast(`บันทึกข้อมูล ${monk.name} สำเร็จ! (อัปเดตสถานะรับของชำร่วยแล้ว)`, "success");
   showResultPopup(
     "ลงทะเบียนพระสงฆ์สำเร็จ!",
     monk.name,
     [
       `<strong>วัด:</strong> ${monk.temple || "-"}`,
       `<strong>สาขา:</strong> ${monk.branch || "-"}`,
-      `<strong>ที่พัก/ของที่ระลึก:</strong> ${monk.hotel || "-"}`,
+      `<strong>ที่พัก/ของที่ระลึก:</strong> ${displayHotelSouv}`,
+      `<strong>สถานะของชำร่วย:</strong> ✓ รับของชำร่วยแล้ว`,
       `<strong>เวลาบันทึก:</strong> ${now}`
     ]
   );
@@ -1598,6 +1683,8 @@ function confirmMonkRegistration(monk) {
       vassa: monk.vassa,
       phone: monk.phone,
       hotel: monk.hotel,
+      souvenirType: monk.souvenirType,
+      souvenirStatus: "รับของชำร่วยแล้ว",
       slipRight: monk.slipRight,
       registeredAt: now
     }).then(res => {
@@ -1738,6 +1825,9 @@ function displayWalkinMonkForm(searchCard, walkinObj = null, cardData = null) {
     if (provinceInput) provinceInput.value = existing.province || "";
     if (phoneInput) phoneInput.value = existing.phone || "";
 
+    // ตั้งค่าข้อมูลรับแทน (กรณีเคยระบุไว้)
+    setWalkinProxyFormState(existing.proxyForName || "", existing.proxyForId || "");
+
     if (btnSave) {
       btnSave.textContent = "💾 บันทึกอัปเดตข้อมูล (เลขบัตรนี้ลงทะเบียนแล้ว)";
       btnSave.style.background = "#0284c7";
@@ -1772,6 +1862,9 @@ function displayWalkinMonkForm(searchCard, walkinObj = null, cardData = null) {
     if (provinceInput) provinceInput.value = "";
     if (phoneInput) phoneInput.value = "";
 
+    // รีเซ็ตช่องรับแทนสำหรับรายการใหม่
+    setWalkinProxyFormState("", "");
+
     if (btnSave) {
       btnSave.textContent = "💾 บันทึกและลงทะเบียน";
       btnSave.style.background = "";
@@ -1784,6 +1877,160 @@ function displayWalkinMonkForm(searchCard, walkinObj = null, cardData = null) {
 }
 window.displayWalkinMonkForm = displayWalkinMonkForm;
 
+// ==========================================================================
+// ระบบค้นหาและเลือกรับของชำร่วยแทนพระที่นิมนต์ (Column C + ยังไม่ได้รับของชำร่วย)
+// ==========================================================================
+function setupWalkinProxyControls() {
+  const chkProxy = document.getElementById("walkinIsProxy");
+  const container = document.getElementById("walkinProxyContainer");
+  const searchInput = document.getElementById("walkinProxySearchInput");
+  const dropdown = document.getElementById("walkinProxyDropdown");
+
+  if (chkProxy) {
+    chkProxy.addEventListener("change", () => {
+      if (chkProxy.checked) {
+        if (container) container.style.display = "block";
+        if (searchInput) {
+          searchInput.focus();
+          renderWalkinProxyDropdown(searchInput.value);
+        }
+      } else {
+        clearWalkinProxySelection();
+        if (container) container.style.display = "none";
+      }
+    });
+  }
+
+  if (searchInput) {
+    searchInput.addEventListener("focus", () => {
+      renderWalkinProxyDropdown(searchInput.value);
+    });
+    searchInput.addEventListener("input", () => {
+      const val = searchInput.value.trim();
+      if (state.selectedWalkinProxyMonk && state.selectedWalkinProxyMonk.name !== val) {
+        state.selectedWalkinProxyMonk = null;
+        const badge = document.getElementById("walkinProxySelectedBadge");
+        if (badge) badge.style.display = "none";
+      }
+      renderWalkinProxyDropdown(val);
+    });
+  }
+
+  // ปิด dropdown เมื่อคลิกนอกกล่อง
+  document.addEventListener("click", (e) => {
+    if (!container || !dropdown) return;
+    if (!container.contains(e.target)) {
+      dropdown.style.display = "none";
+    }
+  });
+}
+
+function getEligibleProxyMonks(query = "", currentExistingProxyName = "") {
+  const q = (query || "").toString().toLowerCase().trim();
+  const allowExisting = (currentExistingProxyName || "").toString().trim();
+
+  return (state.monks || []).filter(m => {
+    const colCName = (m.name || "").toString().trim();
+    if (!colCName) return false;
+
+    const isAlreadyReceived = (m.souvenirStatus === "รับของชำร่วยแล้ว" || m.status === "ลงทะเบียนแล้ว");
+    // อนุญาตเฉพาะรูปที่สถานะรับของชำร่วยยังไม่ได้รับ (หรือเป็นรูปเดิมที่รายการนี้เคยเลือกไว้ตอนแก้ไข)
+    if (isAlreadyReceived && (!allowExisting || colCName !== allowExisting)) {
+      return false;
+    }
+
+    if (!q) return true;
+    return colCName.toLowerCase().includes(q);
+  });
+}
+
+function renderWalkinProxyDropdown(query = "") {
+  const dropdown = document.getElementById("walkinProxyDropdown");
+  if (!dropdown) return;
+
+  let currentExistingProxy = "";
+  if (state.editingWalkinId) {
+    const ex = state.walkinMonks.find(w => w.id === state.editingWalkinId);
+    if (ex && ex.proxyForName) currentExistingProxy = ex.proxyForName;
+  }
+
+  const matches = getEligibleProxyMonks(query, currentExistingProxy);
+  dropdown.innerHTML = "";
+
+  if (matches.length === 0) {
+    dropdown.innerHTML = `<div style="padding: 0.65rem 0.85rem; font-size: 0.82rem; color: #64748b; text-align: center;">ไม่พบรายชื่อพระสงฆ์ที่นิมนต์ (ที่ยังไม่ได้รับของชำร่วย) ที่ตรงกับคำค้น</div>`;
+    dropdown.style.display = "block";
+    return;
+  }
+
+  matches.slice(0, 40).forEach(m => {
+    const item = document.createElement("div");
+    item.style.cssText = "padding: 0.55rem 0.8rem; border-bottom: 1px solid #f1f5f9; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;";
+    item.onmouseenter = () => { item.style.background = "#fdf8f0"; };
+    item.onmouseleave = () => { item.style.background = "#ffffff"; };
+
+    const souvLabel = m.souvenirType ? `ของชำร่วย: ${m.souvenirType}` : "ยังไม่ได้รับ";
+    item.innerHTML = `
+      <div>
+        <div style="font-weight: 700; color: #4e2e18; font-size: 0.88rem;">${m.name}</div>
+        <div style="font-size: 0.75rem; color: #64748b;">${m.temple || "-"} • ${m.branch || "-"}</div>
+      </div>
+      <span style="font-size: 0.72rem; font-weight: 700; padding: 0.15rem 0.5rem; border-radius: 999px; background: #fef3c7; color: #92400e; white-space: nowrap;">🎁 ${souvLabel}</span>
+    `;
+    item.addEventListener("click", () => {
+      selectWalkinProxyMonk(m);
+    });
+    dropdown.appendChild(item);
+  });
+
+  dropdown.style.display = "block";
+}
+
+function selectWalkinProxyMonk(monk) {
+  state.selectedWalkinProxyMonk = monk;
+  const searchInput = document.getElementById("walkinProxySearchInput");
+  const dropdown = document.getElementById("walkinProxyDropdown");
+  const badge = document.getElementById("walkinProxySelectedBadge");
+  const badgeText = document.getElementById("walkinProxySelectedText");
+
+  if (searchInput) searchInput.value = monk.name || "";
+  if (dropdown) dropdown.style.display = "none";
+  if (badge && badgeText) {
+    badgeText.innerHTML = `✓ รับแทน: <strong>${monk.name}</strong> (${monk.temple || "-"}) — ของชำร่วย: <strong>${monk.souvenirType || "-"}</strong>`;
+    badge.style.display = "flex";
+  }
+}
+
+function clearWalkinProxySelection() {
+  state.selectedWalkinProxyMonk = null;
+  const searchInput = document.getElementById("walkinProxySearchInput");
+  const dropdown = document.getElementById("walkinProxyDropdown");
+  const badge = document.getElementById("walkinProxySelectedBadge");
+  if (searchInput) searchInput.value = "";
+  if (dropdown) dropdown.style.display = "none";
+  if (badge) badge.style.display = "none";
+}
+window.clearWalkinProxySelection = clearWalkinProxySelection;
+
+function setWalkinProxyFormState(proxyForName = "", proxyForId = "") {
+  const chkProxy = document.getElementById("walkinIsProxy");
+  const container = document.getElementById("walkinProxyContainer");
+  const cleanName = (proxyForName || "").toString().trim();
+
+  if (cleanName) {
+    if (chkProxy) chkProxy.checked = true;
+    if (container) container.style.display = "block";
+    const found = state.monks.find(m =>
+      (proxyForId && m.id === proxyForId) || ((m.name || "").trim() === cleanName)
+    ) || { id: proxyForId || "", name: cleanName, temple: "-", souvenirType: "-" };
+    selectWalkinProxyMonk(found);
+  } else {
+    if (chkProxy) chkProxy.checked = false;
+    if (container) container.style.display = "none";
+    clearWalkinProxySelection();
+  }
+}
+
 function saveWalkinMonk() {
   const name = document.getElementById("walkinName").value.trim();
   const idCard = document.getElementById("walkinIdCard").value.trim();
@@ -1792,6 +2039,8 @@ function saveWalkinMonk() {
   const temple = document.getElementById("walkinTemple").value.trim();
   const province = document.getElementById("walkinProvince").value.trim();
   const phone = document.getElementById("walkinPhone").value.trim();
+  const isProxy = !!document.getElementById("walkinIsProxy")?.checked;
+  const typedProxyText = (document.getElementById("walkinProxySearchInput")?.value || "").trim();
 
   // 1. ตรวจสอบเลขประจำตัวประชาชน (Primary Key: ต้องเป็นตัวเลขครบ 13 หลักเท่านั้น)
   if (!/^\d{13}$/.test(cleanId)) {
@@ -1804,6 +2053,33 @@ function saveWalkinMonk() {
   if (!name || !temple) {
     showToast("กรุณากรอกชื่อพระ/ฉายา และชื่อวัดต้นสังกัดให้ครบถ้วน", "warning");
     return;
+  }
+
+  // ตรวจสอบข้อมูลการรับแทนพระที่นิมนต์ (ถ้าติ๊กเลือก Checkbox รับแทน)
+  let proxyForName = "";
+  let proxyForId = "";
+  let proxyTargetMonk = null;
+  if (isProxy) {
+    let currentExistingProxy = "";
+    if (state.editingWalkinId) {
+      const ex = state.walkinMonks.find(w => w.id === state.editingWalkinId);
+      if (ex && ex.proxyForName) currentExistingProxy = ex.proxyForName;
+    }
+
+    if (state.selectedWalkinProxyMonk && state.selectedWalkinProxyMonk.name) {
+      proxyTargetMonk = state.selectedWalkinProxyMonk;
+    } else if (typedProxyText) {
+      const eligible = getEligibleProxyMonks(typedProxyText, currentExistingProxy);
+      proxyTargetMonk = eligible.find(m => (m.name || "").trim() === typedProxyText) || (eligible.length === 1 ? eligible[0] : null);
+    }
+
+    if (!proxyTargetMonk || !proxyTargetMonk.name) {
+      showToast("⚠️ กรุณาค้นหาและคลิกเลือกรายชื่อพระสงฆ์ที่นิมนต์ (ที่ยังไม่ได้รับของชำร่วย) ที่ต้องการรับแทน", "warning");
+      document.getElementById("walkinProxySearchInput")?.focus();
+      return;
+    }
+    proxyForName = proxyTargetMonk.name.trim();
+    proxyForId = proxyTargetMonk.id || "";
   }
 
   // 2. ตรวจสอบว่ามีอยู่ในรายนามพระสงฆ์ที่นิมนต์หรือไม่
@@ -1823,6 +2099,17 @@ function saveWalkinMonk() {
     ? state.pendingMonkCardData.photo
     : (photoSrc.startsWith("data:image") ? photoSrc : "");
 
+  // หากมีการเลือกรับแทนพระที่นิมนต์ ให้อัปเดตสถานะรับของชำร่วยของพระรูปนั้นใน state.monks ทันที
+  if (proxyForName) {
+    const invitedInState = state.monks.find(m =>
+      (proxyForId && m.id === proxyForId) || ((m.name || "").trim() === proxyForName)
+    );
+    if (invitedInState) {
+      invitedInState.souvenirStatus = "รับของชำร่วยแล้ว";
+      saveLocal("TEMPLE_MONKS_DATA", state.monks);
+    }
+  }
+
   // 3. ตรวจสอบว่ามีอยู่ใน 'ลงทะเบียนพระนอกรายชื่อ' แล้วหรือไม่ (เช็ค Primary Key)
   const existingIndex = state.walkinMonks.findIndex(w => {
     const wCard = (w.idCard || "").toString().replace(/[-\s]/g, "").trim();
@@ -1838,6 +2125,8 @@ function saveWalkinMonk() {
     existing.vassa = vassa;
     existing.province = province || "ไม่ระบุ";
     existing.phone = phone || "-";
+    existing.proxyForName = proxyForName;
+    existing.proxyForId = proxyForId;
     if (walkinPhoto) existing.photo = walkinPhoto;
     existing.status = "ลงทะเบียนแล้ว";
     existing.registeredAt = now;
@@ -1853,13 +2142,14 @@ function saveWalkinMonk() {
     updateAllKpis();
     renderReportTable();
 
-    showToast(`✓ อัปเดตข้อมูลพระนอกรายชื่อ: ${name} (เลขบัตร: ${idCard}) เรียบร้อยแล้ว`, "success");
+    showToast(`✓ อัปเดตข้อมูลพระนอกรายชื่อ: ${name} เรียบร้อยแล้ว`, "success");
     showResultPopup(
       "อัปเดตข้อมูลพระนอกรายชื่อสำเร็จ!",
       name,
       [
         `<strong>วัด:</strong> ${temple}`,
         `<strong>พรรษา:</strong> ${vassa || "-"}`,
+        proxyForName ? `<strong>รับของชำร่วยแทน:</strong> ${proxyForName} ${proxyTargetMonk?.souvenirType ? '(ประเภท ' + proxyTargetMonk.souvenirType + ')' : ''}` : "",
         `<strong>เวลาบันทึก:</strong> ${now}`
       ]
     );
@@ -1875,6 +2165,8 @@ function saveWalkinMonk() {
         vassa: vassa,
         province: province || "ไม่ระบุ",
         phone: phone || "-",
+        proxyForName: proxyForName,
+        proxyForId: proxyForId,
         photoBase64: walkinPhoto,
         isUpdate: true,
         registeredAt: now
@@ -1895,6 +2187,8 @@ function saveWalkinMonk() {
       vassa: vassa,
       province: province || "ไม่ระบุ",
       phone: phone || "-",
+      proxyForName: proxyForName,
+      proxyForId: proxyForId,
       photo: walkinPhoto,
       status: "ลงทะเบียนแล้ว",
       registeredAt: now
@@ -1913,6 +2207,7 @@ function saveWalkinMonk() {
         `<strong>รหัส:</strong> ${newMonk.id}`,
         `<strong>วัด:</strong> ${temple}`,
         `<strong>พรรษา:</strong> ${vassa || "-"}`,
+        proxyForName ? `<strong>รับของชำร่วยแทน:</strong> ${proxyForName} ${proxyTargetMonk?.souvenirType ? '(ประเภท ' + proxyTargetMonk.souvenirType + ')' : ''}` : "",
         `<strong>เวลาบันทึก:</strong> ${now}`
       ]
     );
@@ -1923,6 +2218,8 @@ function saveWalkinMonk() {
         action: "register_walkin_monk",
         ...newMonk,
         idCard: cleanId,
+        proxyForName: proxyForName,
+        proxyForId: proxyForId,
         photoBase64: walkinPhoto,
         isUpdate: false
       }).then(res => {
@@ -1937,6 +2234,7 @@ function saveWalkinMonk() {
 function resetMonkWorkflow() {
   state.currentSelectedMonk = null;
   state.editingWalkinId = null;
+  setWalkinProxyFormState("", "");
 
   const inputCard = document.getElementById("monkIdCardInput");
   if (inputCard) inputCard.value = "";
@@ -2830,6 +3128,14 @@ function updateAllKpis() {
   const monksTotalElem = document.getElementById("monksTotalCount");
   if (monksTotalElem) monksTotalElem.textContent = totalMonks;
 
+  const monkDbInline = document.getElementById("monkDbCountInline");
+  if (monkDbInline) monkDbInline.textContent = totalMonks;
+
+  ["settingsMonksCountTitle", "settingsMonksCountDesc", "settingsMonksCountBtn"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = totalMonks;
+  });
+
   const monksRegElem = document.getElementById("monksRegisteredCount");
   if (monksRegElem) monksRegElem.textContent = registeredMonks;
 
@@ -2889,29 +3195,35 @@ function renderReportTable() {
         <th>สาขา</th>
         <th>จังหวัด</th>
         <th>พรรษา</th>
-        <th>ที่พัก/ของที่ระลึก</th>
-        <th>สถานะ</th>
+        <th>ที่พัก / ของชำร่วย</th>
+        <th>สถานะลงทะเบียน</th>
+        <th>สถานะรับของชำร่วย</th>
         <th>เวลาลงทะเบียน</th>
       </tr>
     `;
 
     const filtered = state.monks.filter(m => {
-      return !search || (m.name + m.temple + m.province + m.status + m.id).toLowerCase().includes(search);
+      const souvSt = (m.status === "ลงทะเบียนแล้ว" || m.souvenirStatus === "รับของชำร่วยแล้ว") ? "รับของชำร่วยแล้ว" : "ยังไม่ได้รับ";
+      const hay = `${m.id || ""} ${m.name || ""} ${m.temple || ""} ${m.branch || ""} ${m.province || ""} ${m.hotel || ""} ${m.souvenirType || ""} ${m.status || ""} ${souvSt}`.toLowerCase();
+      return !search || hay.includes(search);
     });
 
-    filtered.slice(0, 100).forEach((m, idx) => {
+    filtered.slice(0, 500).forEach((m, idx) => {
       const isReg = m.status === "ลงทะเบียนแล้ว";
+      const isSouv = isReg || m.souvenirStatus === "รับของชำร่วยแล้ว";
+      const hotelSouvText = formatHotelWithSouvenir(m.hotel, m.souvenirType) || "-";
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td>${idx + 1}</td>
         <td><code>${m.id}</code></td>
-        <td style="font-weight:600;">${m.name}</td>
-        <td>${m.temple}</td>
+        <td style="font-weight:600;">${m.name || '-'}</td>
+        <td>${m.temple || '-'}</td>
         <td>${m.branch || '-'}</td>
-        <td>${m.province}</td>
-        <td>${m.vassa}</td>
-        <td>${m.hotel || '-'}</td>
+        <td>${m.province || '-'}</td>
+        <td>${m.vassa || 0}</td>
+        <td>${hotelSouvText}</td>
         <td><span class="status-badge ${isReg ? 'registered' : 'available'}">${m.status}</span></td>
+        <td><span class="status-badge ${isSouv ? 'registered' : 'available'}">${isSouv ? 'รับของชำร่วยแล้ว' : 'ยังไม่ได้รับ'}</span></td>
         <td>${m.registeredAt || '-'}</td>
       `;
       tbody.appendChild(tr);
@@ -2927,11 +3239,17 @@ function renderReportTable() {
         <th>พรรษา</th>
         <th>จังหวัด</th>
         <th>เบอร์โทร</th>
+        <th>ชื่อพระที่รับแทน</th>
         <th>เวลาลงทะเบียน</th>
       </tr>
     `;
 
-    state.walkinMonks.forEach((m, idx) => {
+    const filteredWalkin = state.walkinMonks.filter(m => {
+      const hay = `${m.id || ""} ${m.name || ""} ${m.temple || ""} ${m.province || ""} ${m.phone || ""} ${m.proxyForName || ""}`.toLowerCase();
+      return !search || hay.includes(search);
+    });
+
+    filteredWalkin.forEach((m, idx) => {
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td>${idx + 1}</td>
@@ -2941,6 +3259,7 @@ function renderReportTable() {
         <td>${m.vassa}</td>
         <td>${m.province}</td>
         <td>${m.phone}</td>
+        <td style="color: ${m.proxyForName ? '#92400e' : '#94a3b8'}; font-weight: ${m.proxyForName ? '600' : '400'};">${m.proxyForName || '-'}</td>
         <td>${m.registeredAt}</td>
       `;
       tbody.appendChild(tr);
@@ -3021,15 +3340,17 @@ function exportDataToCsv() {
 
   if (state.activeReportTab === "monks") {
     filename = "รายนามพระสงฆ์ที่นิมนต์.csv";
-    csvContent += "รหัส,ชื่อ_ฉายา,วัด,สาขา,จังหวัด,พรรษา,ที่พัก_ของที่ระลึก,สถานะ,เวลาลงทะเบียน\n";
+    csvContent += "รหัส,ชื่อ_ฉายา,วัด,สาขา,จังหวัด,พรรษา,ที่พัก,ประเภทของชำร่วย,ที่พัก_ของที่ระลึก,สถานะลงทะเบียน,สถานะรับของชำร่วย,เวลาลงทะเบียน\n";
     state.monks.forEach(m => {
-      csvContent += `"${m.id}","${m.name}","${m.temple}","${m.branch || ''}","${m.province}","${m.vassa}","${m.hotel || ''}","${m.status}","${m.registeredAt || ''}"\n`;
+      const isSouv = (m.status === "ลงทะเบียนแล้ว" || m.souvenirStatus === "รับของชำร่วยแล้ว") ? "รับของชำร่วยแล้ว" : "ยังไม่ได้รับ";
+      const combined = formatHotelWithSouvenir(m.hotel, m.souvenirType);
+      csvContent += `"${m.id}","${m.name || ''}","${m.temple || ''}","${m.branch || ''}","${m.province || ''}","${m.vassa || 0}","${m.hotel || ''}","${m.souvenirType || ''}","${combined}","${m.status}","${isSouv}","${m.registeredAt || ''}"\n`;
     });
   } else if (state.activeReportTab === "walkin") {
     filename = "ลงทะเบียนพระนอกรายชื่อ.csv";
-    csvContent += "รหัส,ชื่อ_ฉายา,วัด,พรรษา,จังหวัด,เบอร์โทรศัพท์,เวลาลงทะเบียน\n";
+    csvContent += "รหัส,ชื่อ_ฉายา,วัด,พรรษา,จังหวัด,เบอร์โทรศัพท์,ชื่อพระที่รับแทน,เวลาลงทะเบียน\n";
     state.walkinMonks.forEach(m => {
-      csvContent += `"${m.id}","${m.name}","${m.temple}","${m.vassa}","${m.province}","${m.phone}","${m.registeredAt}"\n`;
+      csvContent += `"${m.id}","${m.name || ''}","${m.temple || ''}","${m.vassa || 0}","${m.province || ''}","${m.phone || ''}","${m.proxyForName || ''}","${m.registeredAt || ''}"\n`;
     });
   } else if (state.activeReportTab === "lay") {
     filename = "ลงทะเบียนญาติโยม.csv";
@@ -3187,80 +3508,14 @@ async function fetchLiveDataFromSheet(notify = false) {
     const res = await fetch(testUrl, { method: "GET", mode: "cors" });
     const json = await res.json();
     if (json && json.status === "success") {
-      // 1. พระสงฆ์ที่นิมนต์
-      if (json.monks && json.monks.length > 0) {
-        const sampleName = json.monks[0]["ชื่อ / ฉายา"] || json.monks[0].name || "";
-        if (!sampleName.includes("???")) {
-          state.monks = json.monks.map((m, idx) => {
-            const monkNum = parseInt((m.id || m["รหัส"] || "").replace("MK", "")) || (idx + 1);
-            const realPhoto = `assets/monks/monk_row_${monkNum + 1}.jpg`;
-            // ดึงข้อความตามคอลัมน์ J (ที่พัก / โรงแรม): ถ้าช่องนั้นว่าง ก็ว่างไว้
-            const rawColJ = (m._colJ !== undefined && m._colJ !== null) ? m._colJ : m["ที่พัก / โรงแรม"];
-            const rawHotel = (rawColJ !== undefined && rawColJ !== null) ? rawColJ.toString().trim() : "";
-            const cleanHotel = (rawHotel === "#N/A" || rawHotel.toLowerCase() === "null") ? "" : rawHotel;
-
-            // ดึงข้อความตามคอลัมน์ K (สิทธิ์รับใบปวารณา): ถ้าช่องนั้นว่าง ก็ว่างไว้
-            const rawColK = (m._colK !== undefined && m._colK !== null) ? m._colK : m["สิทธิ์รับใบปวารณา"];
-            const rawSlip = (rawColK !== undefined && rawColK !== null) ? rawColK.toString().trim() : "";
-            const cleanSlip = (rawSlip === "#N/A" || rawSlip.toLowerCase() === "null") ? "" : rawSlip;
-
-            const isAllowSlip = cleanSlip.includes("มีสิทธิ์") || cleanSlip.includes("รับ");
-            const rawAmount = m["จำนวนปัจจัย"] ? parseInt(m["จำนวนปัจจัย"].toString().replace(/[^\d]/g, "")) : 0;
-            const rawPhone = (m["เบอร์โทรศัพท์"] || m.phone || "").toString().trim();
-            const cleanPhone = (rawPhone === "-" || rawPhone.toLowerCase() === "null") ? "" : rawPhone;
-            const st = (m["สถานะลงทะเบียน"] || m["สถานะการลงทะเบียน"] || m.status || "").toString().trim();
-            const sl = (m["สถานะรับใบปวารณา"] || m["สถานะใบปวารณา"] || m.slipStatus || "").toString().trim();
-
-            return {
-              id: m["รหัส"] || m.id,
-              idCard: m["เลขบัตรประชาชน"] ? m["เลขบัตรประชาชน"].toString() : (m.idCard || ""),
-              photo: realPhoto,
-              name: m["ชื่อ / ฉายา"] || m.name,
-              branch: m["ลำดับสาขา"] || m.branch,
-              temple: m["ชื่อวัด"] || m.temple,
-              district: m["อำเภอ"] || m.district,
-              province: m["จังหวัด"] || m.province,
-              vassa: m["พรรษา"] || m.vassa || 0,
-              phone: cleanPhone,
-              hotel: cleanHotel,
-              slipRight: cleanSlip,
-              allowSlip: isAllowSlip,
-              amount: rawAmount || 0,
-              status: (st === "ลงทะเบียนแล้ว") ? "ลงทะเบียนแล้ว" : "ยังไม่ลงทะเบียน",
-              slipStatus: (sl === "รับแล้ว") ? "รับแล้ว" : "ยังไม่ได้รับ",
-              registeredAt: (st === "ลงทะเบียนแล้ว") ? (m["เวลาที่ลงทะเบียน"] || m.registeredAt || "") : ""
-            };
-          });
-          saveLocal("TEMPLE_MONKS_DATA", state.monks);
-          populateMonkQuickSelect();
-          renderMonkSelectTable();
-          renderSlipMonksTable();
-          renderReportTable();
-          updateAllKpis();
-
-          // อัปเดตหน้าจอข้อมูลพระที่เปิดค้างอยู่ทันทีให้ตรงกับข้อมูลล่าสุดจากชีต
-          if (state.currentSelectedMonk) {
-            const updated = state.monks.find(m => m.id === state.currentSelectedMonk.id);
-            if (updated) {
-              state.currentSelectedMonk = updated;
-              const invitedForm = document.getElementById("monkInvitedForm");
-              if (invitedForm && invitedForm.style.display !== "none") {
-                displayInvitedMonk(updated);
-              }
-            }
-          }
-        }
-      }
-
-      // 2. พระนอกรายชื่อ (ดีดูพลิเคตโดยใช้เลขบัตรประชาชนเป็น Primary Key ห้ามซ้ำ)
+      // เตรียมข้อมูลพระนอกรายชื่อก่อน เพื่อใช้ตรวจสอบรายชื่อพระนิมนต์ที่มีผู้รับของชำร่วยแทนแล้ว
+      const proxyReceivedNames = new Set();
       if (Array.isArray(json.walkinMonks)) {
-        const localWalkinPhotoMap = {};
+        const localWalkinMap = {};
         (state.walkinMonks || []).forEach(lw => {
           const lc = (lw.idCard || "").toString().replace(/[-\s]/g, "").trim();
-          if (lw.photo) {
-            if (lc) localWalkinPhotoMap[lc] = lw.photo;
-            if (lw.id) localWalkinPhotoMap[lw.id] = lw.photo;
-          }
+          if (lc) localWalkinMap[lc] = lw;
+          if (lw.id) localWalkinMap[lw.id] = lw;
         });
 
         const uniqueWalkins = [];
@@ -3281,19 +3536,25 @@ async function fetchLiveDataFromSheet(notify = false) {
             seenIds.add(wId);
           }
 
-          const rawSheetPhoto = w["ลิงก์รูปถ่าย"] || w["รูปถ่าย"] || w["รูป"] || w._colJ || w[""] || w.photoUrl || w.photo || "";
+          const localPrev = localWalkinMap[cleanCard] || localWalkinMap[wId] || null;
+          const rawSheetPhoto = w["ลิงก์รูปถ่าย"] || w["รูปถ่าย"] || w["รูป"] || w._colJ || w.photoUrl || w.photo || "";
           const photoCandidate = (rawSheetPhoto && (String(rawSheetPhoto).startsWith("http") || String(rawSheetPhoto).startsWith("data:image")))
             ? normalizeDriveImageUrl(rawSheetPhoto)
-            : (localWalkinPhotoMap[cleanCard] || localWalkinPhotoMap[wId] || "");
+            : (localPrev?.photo || "");
+
+          const sheetProxyName = (w["ชื่อพระที่รับแทน"] || w["รับแทนพระ"] || w._colK || w.proxyForName || localPrev?.proxyForName || "").toString().trim();
+          if (sheetProxyName) proxyReceivedNames.add(sheetProxyName);
 
           uniqueWalkins.push({
             id: wId,
             idCard: rawCard,
-            name: w["ชื่อ / ฉายา"] || w.name,
-            temple: w["ชื่อวัด"] || w.temple,
+            name: w["ชื่อ / ฉายา"] || w.name || "",
+            temple: w["ชื่อวัด"] || w.temple || "",
             vassa: w["พรรษา"] || w.vassa || 0,
             province: w["จังหวัด"] || w.province || "ไม่ระบุ",
             phone: w["เบอร์โทรศัพท์"] || w["เบอร์โทร"] || w.phone || "-",
+            proxyForName: sheetProxyName,
+            proxyForId: localPrev?.proxyForId || "",
             photo: photoCandidate,
             status: w["สถานะลงทะเบียน"] || w["สถานะ"] || "ลงทะเบียนแล้ว",
             registeredAt: w["เวลาที่ลงทะเบียน"] || w["เวลาลงทะเบียน"] || w.registeredAt || ""
@@ -3302,6 +3563,141 @@ async function fetchLiveDataFromSheet(notify = false) {
 
         state.walkinMonks = uniqueWalkins;
         saveLocal("TEMPLE_WALKIN_DATA", state.walkinMonks);
+      }
+
+      // 1. พระสงฆ์ที่นิมนต์
+      if (json.monks && json.monks.length > 0) {
+        const sampleName = json.monks[0]["ชื่อ / ฉายา"] || json.monks[0].name || "";
+        if (!sampleName.includes("???")) {
+          const seedList = window.INITIAL_MONKS_DATA || [];
+          const seedByName = {};
+          seedList.forEach(sm => {
+            const k = (sm.name || "").toString().trim();
+            if (k) seedByName[k] = sm;
+          });
+
+          if (seedList.length > 0 && json.monks.length < seedList.length) {
+            // กรณี Google Sheet ยังเป็นชุดเก่า (เช่น 422 รูป) ยังไม่ได้กดอัปโหลดชุด 463 รูป (1 ธันวาคม 69):
+            // ยึดโครงสร้าง 463 รูปจาก 1 ธันวาคม 69 เป็นหลัก และผสานสถานะการลงทะเบียนจาก Google Sheet ตามชื่อพระ
+            const liveByName = {};
+            json.monks.forEach(lm => {
+              const lk = (lm["ชื่อ / ฉายา"] || lm.name || "").toString().trim();
+              if (lk) liveByName[lk] = lm;
+            });
+
+            state.monks = seedList.map((im, idx) => {
+              const nameKey = (im.name || "").toString().trim();
+              const live = nameKey ? liveByName[nameKey] : null;
+              const monkNum = parseInt((im.id || "").replace("MK", "")) || (idx + 1);
+              const realPhoto = im.photo || `assets/monks/monk_row_${monkNum + 1}.jpg`;
+
+              if (!live) {
+                const isProxyDone = nameKey && proxyReceivedNames.has(nameKey);
+                return {
+                  ...im,
+                  photo: realPhoto,
+                  souvenirStatus: isProxyDone ? "รับของชำร่วยแล้ว" : (im.souvenirStatus || "ยังไม่ได้รับ")
+                };
+              }
+
+              const st = (live["สถานะลงทะเบียน"] || live["สถานะการลงทะเบียน"] || live.status || "").toString().trim();
+              const isReg = (st === "ลงทะเบียนแล้ว");
+              const sl = (live["สถานะรับใบปวารณา"] || live["สถานะใบปวารณา"] || live.slipStatus || "").toString().trim();
+              const rawSouvSt = (live["สถานะรับของชำร่วย"] || live._colP || live.souvenirStatus || "").toString().trim();
+              const isSouvDone = isReg || rawSouvSt === "รับของชำร่วยแล้ว" || (nameKey && proxyReceivedNames.has(nameKey));
+
+              const rawLiveHotel = ((live._colJ !== undefined && live._colJ !== null) ? live._colJ : (live["ที่พัก / โรงแรม"] || "")).toString().trim();
+              const cleanLiveHotel = (rawLiveHotel === "#N/A" || rawLiveHotel.toLowerCase() === "null") ? "" : rawLiveHotel;
+              const rawLivePhone = (live["เบอร์โทรศัพท์"] || live.phone || "").toString().trim();
+              const cleanLivePhone = (rawLivePhone === "-" || rawLivePhone.toLowerCase() === "null") ? "" : rawLivePhone;
+
+              return {
+                ...im,
+                idCard: live["เลขบัตรประชาชน"] ? live["เลขบัตรประชาชน"].toString() : (im.idCard || ""),
+                photo: realPhoto,
+                phone: (isReg && cleanLivePhone) ? cleanLivePhone : (im.phone || cleanLivePhone),
+                hotel: (isReg && cleanLiveHotel) ? cleanLiveHotel : (im.hotel || cleanLiveHotel),
+                souvenirType: (live["ประเภทของชำร่วย"] || live._colO || im.souvenirType || "").toString().trim(),
+                souvenirStatus: isSouvDone ? "รับของชำร่วยแล้ว" : "ยังไม่ได้รับ",
+                status: isReg ? "ลงทะเบียนแล้ว" : "ยังไม่ลงทะเบียน",
+                slipStatus: (sl === "รับแล้ว") ? "รับแล้ว" : "ยังไม่ได้รับ",
+                registeredAt: isReg ? (live["เวลาที่ลงทะเบียน"] || live.registeredAt || "") : ""
+              };
+            });
+          } else {
+            // กรณี Google Sheet อัปเดตเป็นฐานข้อมูลล่าสุดครบถ้วนแล้ว
+            state.monks = json.monks.map((m, idx) => {
+              const mName = (m["ชื่อ / ฉายา"] || m.name || "").toString().trim();
+              const seedMatch = mName ? seedByName[mName] : null;
+              const monkNum = parseInt((m.id || m["รหัส"] || "").replace("MK", "")) || (idx + 1);
+              const realPhoto = (seedMatch && seedMatch.photo) ? seedMatch.photo : `assets/monks/monk_row_${monkNum + 1}.jpg`;
+
+              const rawColJ = (m._colJ !== undefined && m._colJ !== null) ? m._colJ : m["ที่พัก / โรงแรม"];
+              const rawHotel = (rawColJ !== undefined && rawColJ !== null) ? rawColJ.toString().trim() : "";
+              const cleanHotel = (rawHotel === "#N/A" || rawHotel === "0" || rawHotel.toLowerCase() === "null") ? "" : rawHotel;
+
+              const rawColK = (m._colK !== undefined && m._colK !== null) ? m._colK : m["สิทธิ์รับใบปวารณา"];
+              const rawSlip = (rawColK !== undefined && rawColK !== null) ? rawColK.toString().trim() : "";
+              const cleanSlip = (rawSlip === "#N/A" || rawSlip.toLowerCase() === "null") ? "" : rawSlip;
+
+              const rawColO = (m._colO !== undefined && m._colO !== null && m._colO !== "") ? m._colO : (m["ประเภทของชำร่วย"] || m["ของชำร่วย"] || m.souvenirType || seedMatch?.souvenirType || "");
+              const cleanSouvType = (rawColO || "").toString().trim();
+
+              const rawColP = (m._colP !== undefined && m._colP !== null) ? m._colP : (m["สถานะรับของชำร่วย"] || m.souvenirStatus || "");
+              const st = (m["สถานะลงทะเบียน"] || m["สถานะการลงทะเบียน"] || m.status || "").toString().trim();
+              const isReg = (st === "ลงทะเบียนแล้ว");
+              const isSouvDone = isReg || String(rawColP).trim() === "รับของชำร่วยแล้ว" || (mName && proxyReceivedNames.has(mName));
+
+              const isAllowSlip = cleanSlip.includes("มีสิทธิ์") || cleanSlip.includes("รับ");
+              const rawAmount = m["จำนวนปัจจัย"] ? parseInt(m["จำนวนปัจจัย"].toString().replace(/[^\d]/g, "")) : 0;
+              const rawPhone = (m["เบอร์โทรศัพท์"] || m.phone || "").toString().trim();
+              const cleanPhone = (rawPhone === "-" || rawPhone.toLowerCase() === "null") ? "" : rawPhone;
+              const sl = (m["สถานะรับใบปวารณา"] || m["สถานะใบปวารณา"] || m.slipStatus || "").toString().trim();
+
+              return {
+                id: m["รหัส"] || m.id,
+                idCard: m["เลขบัตรประชาชน"] ? m["เลขบัตรประชาชน"].toString() : (m.idCard || ""),
+                photo: realPhoto,
+                name: mName,
+                branch: m["ลำดับสาขา"] || m.branch || seedMatch?.branch || "",
+                temple: m["ชื่อวัด"] || m.temple || "",
+                district: m["อำเภอ"] || m.district || "",
+                province: m["จังหวัด"] || m.province || "",
+                vassa: m["พรรษา"] || m.vassa || 0,
+                phone: cleanPhone,
+                hotel: cleanHotel,
+                souvenirType: cleanSouvType,
+                souvenirStatus: isSouvDone ? "รับของชำร่วยแล้ว" : "ยังไม่ได้รับ",
+                slipRight: cleanSlip,
+                allowSlip: isAllowSlip,
+                amount: rawAmount || 0,
+                status: isReg ? "ลงทะเบียนแล้ว" : "ยังไม่ลงทะเบียน",
+                slipStatus: (sl === "รับแล้ว") ? "รับแล้ว" : "ยังไม่ได้รับ",
+                registeredAt: isReg ? (m["เวลาที่ลงทะเบียน"] || m.registeredAt || "") : ""
+              };
+            });
+          }
+
+          saveLocal("TEMPLE_MONKS_DATA", state.monks);
+          populateMonkQuickSelect();
+          populateTempleDatalist();
+          renderMonkSelectTable();
+          renderSlipMonksTable();
+          renderReportTable();
+          updateAllKpis();
+
+          // อัปเดตหน้าจอข้อมูลพระที่เปิดค้างอยู่ทันทีให้ตรงกับข้อมูลล่าสุดจากชีต
+          if (state.currentSelectedMonk) {
+            const updated = state.monks.find(m => m.id === state.currentSelectedMonk.id);
+            if (updated) {
+              state.currentSelectedMonk = updated;
+              const invitedForm = document.getElementById("monkInvitedForm");
+              if (invitedForm && invitedForm.style.display !== "none") {
+                displayInvitedMonk(updated);
+              }
+            }
+          }
+        }
       }
 
       // 3. ญาติโยม (ดีดูพลิเคตโดยใช้รหัสญาติโยมเป็น Primary Key ห้ามซ้ำ)
@@ -3423,8 +3819,9 @@ window.resetAllRegistrations = function () {
     const monkNum = parseInt(im.id.replace("MK", "")) || 1;
     return {
       ...im,
-      photo: `assets/monks/monk_row_${monkNum + 1}.jpg`,
+      photo: im.photo || `assets/monks/monk_row_${monkNum + 1}.jpg`,
       status: "ยังไม่ลงทะเบียน",
+      souvenirStatus: "ยังไม่ได้รับ",
       slipStatus: "ยังไม่ได้รับ",
       registeredAt: null,
       receivedBy: null,
@@ -3482,15 +3879,16 @@ async function pushMonksToGoogleSheet() {
     return;
   }
 
-  const confirmSync = confirm(`ต้องการอัปโหลดข้อมูลพระสงฆ์ทั้ง 422 รายนามขึ้นไปยัง Google Sheet หรือไม่?`);
+  // ใช้ state.monks (ซึ่งรวมฐานข้อมูล 1 ธันวาคม 69 ทั้ง 463 รูป + สถานะลงทะเบียนเดิมที่มีอยู่แล้ว)
+  const cleanMonks = (state.monks && state.monks.length > 0) ? state.monks : (window.INITIAL_MONKS_DATA || []);
+  const totalCount = cleanMonks.length;
+
+  const confirmSync = confirm(`ต้องการอัปโหลดฐานข้อมูลพระสงฆ์ชุดใหม่ (${totalCount} รายนาม พร้อมสาขา ที่พัก ประเภทของชำร่วย และสถานะรับของชำร่วย) ขึ้นไปยัง Google Sheet หรือไม่?\n\nหมายเหตุ: กรุณาตรวจสอบว่าได้วางโค้ด GoogleAppsScript_Backend.js เวอร์ชันล่าสุดและกด Deploy แล้วก่อนกดตกลง`);
   if (!confirmSync) return;
 
-  showToast("กำลังส่งข้อมูล 422 รายนามขึ้น Google Sheet กรุณารอสักครู่...", "info");
+  showToast(`กำลังส่งข้อมูล ${totalCount} รายนามขึ้น Google Sheet กรุณารอสักครู่...`, "info");
 
   try {
-    // ใช้ window.INITIAL_MONKS_DATA ซึ่งเป็นภาษาไทยแท้แน่นอน
-    const cleanMonks = window.INITIAL_MONKS_DATA || state.monks;
-
     await fetch(state.gasUrl, {
       method: "POST",
       mode: "no-cors",
@@ -3501,7 +3899,7 @@ async function pushMonksToGoogleSheet() {
       })
     });
 
-    showToast("ส่งคำสั่งสร้างแผ่นงานและนำเข้า 422 รายนามขึ้น Google Sheet สำเร็จ!", "success");
+    showToast(`ส่งคำสั่งนำเข้า ${totalCount} รายนามขึ้น Google Sheet สำเร็จ!`, "success");
   } catch (e) {
     showToast("เกิดข้อผิดพลาดในการส่งข้อมูล: " + e.message, "error");
   }

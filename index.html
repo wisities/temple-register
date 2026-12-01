@@ -89,7 +89,7 @@
         <div class="banner-right">
           <span
             style="font-size: 0.9rem; background: rgba(0,0,0,0.15); padding: 0.35rem 0.85rem; border-radius: 999px;">
-            พระสงฆ์นิมนต์ทั้งหมด <strong id="monksTotalCount">422</strong> รูป | ลงทะเบียนแล้ว <strong
+            พระสงฆ์นิมนต์ทั้งหมด <strong id="monksTotalCount">463</strong> รูป | ลงทะเบียนแล้ว <strong
               id="monksRegisteredCount">0</strong> รูป
           </span>
         </div>
@@ -143,7 +143,7 @@
             <div
               style="background: #faf7f2; border: 1px solid #d6bfa9; padding: 0.85rem; border-radius: 8px; margin-bottom: 0.75rem;">
               <div style="font-weight: 600; color: #4e2e18; font-size: 0.88rem; margin-bottom: 0.5rem;">
-                1.2 คำค้นในชื่อพระ & ตัวกรองรายชื่อ (ฐานข้อมูล 422 รูป)
+                1.2 คำค้นในชื่อพระ & ตัวกรองรายชื่อ (ฐานข้อมูล <span id="monkDbCountInline">463</span> รูป)
               </div>
               <div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-bottom: 0.5rem;">
                 <div>
@@ -173,7 +173,7 @@
                 เลือกรายนามพระสงฆ์ (คลิกแถวเพื่อเลือก):
               </span>
               <div style="display: flex; align-items: center; gap: 0.5rem;">
-                <span style="font-size: 0.75rem; color: #64748b;" id="monkFilterCount">แสดง 422 รูป</span>
+                <span style="font-size: 0.75rem; color: #64748b;" id="monkFilterCount">แสดง 463 รูป</span>
                 <button type="button" id="btnOpenWalkinForm" class="btn btn-monk btn-sm" onclick="openWalkinFromCard()"
                   style="font-size: 0.78rem; padding: 0.25rem 0.65rem;">
                   ➕ เพิ่มพระนอกรายชื่อ
@@ -288,9 +288,16 @@
                     <span class="info-label">สถานะการลงทะเบียน:</span>
                     <span id="infoMonkStatus" class="status-badge available">• ลงทะเบียนได้</span>
                   </div>
+                  <div class="info-item">
+                    <span class="info-label">สถานะรับของชำร่วย:</span>
+                    <span id="infoMonkSouvenirStatus" class="status-badge available">• ยังไม่ได้รับ</span>
+                  </div>
                   <div class="info-item full-width">
-                    <span class="info-label">ข้อมูลที่พัก/ของที่ระลึก:</span>
-                    <input type="text" id="infoMonkHotel" class="input-control" placeholder="">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.2rem;">
+                      <span class="info-label">ข้อมูลที่พัก/ของที่ระลึก (ที่พัก / ประเภทของชำร่วย):</span>
+                      <span id="infoMonkSouvenirBadge" style="font-size: 0.75rem; font-weight: 700; padding: 0.12rem 0.55rem; border-radius: 999px; background: #fef3c7; color: #92400e; border: 1px solid #fde68a; display: none;"></span>
+                    </div>
+                    <input type="text" id="infoMonkHotel" class="input-control" placeholder="ที่พัก / ประเภทของชำร่วย (เช่น เรือนไทยใหม่ / A)">
                   </div>
                   <div class="info-item full-width">
                     <span class="info-label">เวลาลงทะเบียน:</span>
@@ -380,6 +387,31 @@
                   <div class="info-item">
                     <label class="info-label">เบอร์โทรศัพท์ติดต่อ:</label>
                     <input type="text" id="walkinPhone" class="input-control" placeholder="08x-xxx-xxxx">
+                  </div>
+
+                  <!-- ส่วนรับของชำร่วยแทนพระที่นิมนต์ -->
+                  <div class="info-item full-width" style="background: #fdf8f0; border: 1px solid #d6bfa9; border-radius: 8px; padding: 0.75rem 0.85rem; margin-top: 0.25rem;">
+                    <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: #6e4427; cursor: pointer; font-size: 0.9rem; user-select: none;">
+                      <input type="checkbox" id="walkinIsProxy" style="width: 17px; height: 17px; accent-color: #6e4427; cursor: pointer;">
+                      <span>🎁 รับแทน (รับของชำร่วยแทนพระสงฆ์ที่นิมนต์)</span>
+                    </label>
+                    <div id="walkinProxyContainer" style="display: none; margin-top: 0.65rem; position: relative;">
+                      <label class="info-label" style="font-weight: 600; color: #4e2e18; display: block; margin-bottom: 0.25rem;">
+                        ค้นหาชื่อพระที่รับแทน (จากรายชื่อพระสงฆ์ที่นิมนต์ Column C ที่ยังไม่ได้รับของชำร่วย):
+                      </label>
+                      <div style="position: relative;">
+                        <input type="text" id="walkinProxySearchInput" class="input-control" autocomplete="off"
+                          placeholder="พิมพ์ชื่อพระที่ต้องการรับแทน (เช่น สมชาย)..."
+                          style="background: #fff; font-weight: 600;">
+                        <div id="walkinProxyDropdown"
+                          style="display: none; position: absolute; left: 0; right: 0; top: calc(100% + 4px); max-height: 220px; overflow-y: auto; background: #ffffff; border: 1px solid #cbd5e1; border-radius: 8px; box-shadow: 0 10px 25px rgba(0,0,0,0.14); z-index: 60;">
+                        </div>
+                      </div>
+                      <div id="walkinProxySelectedBadge" style="display: none; margin-top: 0.45rem; padding: 0.45rem 0.7rem; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 6px; font-size: 0.82rem; color: #065f46; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                        <span id="walkinProxySelectedText"></span>
+                        <button type="button" onclick="clearWalkinProxySelection()" style="background: none; border: none; color: #b91c1c; font-weight: 700; cursor: pointer; font-size: 0.82rem;">✕ ล้าง</button>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -749,7 +781,7 @@
       <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 1.5rem;">
         <div class="flow-card" style="padding: 1.25rem; border-left: 4px solid #ea580c;">
           <div style="font-size: 0.85rem; color: #64748b;">พระสงฆ์นิมนต์ทั้งหมด</div>
-          <div style="font-size: 1.8rem; font-weight: 700; color: #ea580c;" id="kpiMonkTotal">422</div>
+          <div style="font-size: 1.8rem; font-weight: 700; color: #ea580c;" id="kpiMonkTotal">463</div>
           <div style="font-size: 0.8rem; color: #166534;" id="kpiMonkRegistered">ลงทะเบียนแล้ว 0 รูป</div>
         </div>
 
@@ -855,14 +887,13 @@
 
             <div style="margin-top: 1.5rem; border-top: 1px dashed #cbd5e1; padding-top: 1rem;">
               <h4 style="font-size: 0.95rem; font-weight: 600; color: #1e293b; margin-bottom: 0.5rem;">
-                🚀 ซิงก์ข้อมูลตั้งต้นไปยัง Google Sheet (422 รายนามพระสงฆ์)
+                🚀 ซิงก์ข้อมูลตั้งต้นไปยัง Google Sheet (<span id="settingsMonksCountTitle">463</span> รายนามพระสงฆ์)
               </h4>
               <p style="font-size: 0.82rem; color: #64748b; margin-bottom: 0.75rem;">
-                กดปุ่มนี้เพื่อสร้างแผ่นงาน 4 ส่วนอัตโนมัติ และอัปโหลดข้อมูล 422 รายนามจากไฟล์ Excel เดิมขึ้นไปยัง Google
-                Sheet ของคุณทันที
+                กดปุ่มนี้เพื่อสร้างแผ่นงาน 4 ส่วนอัตโนมัติ และอัปโหลดข้อมูล <span id="settingsMonksCountDesc">463</span> รายนามจากไฟล์ฐานข้อมูลล่าสุด (1 ธันวาคม 69) ขึ้นไปยัง Google Sheet ของคุณทันที
               </p>
               <button type="button" id="btnPushMonksToSheet" class="btn btn-slip" style="width: 100%;">
-                ☁️ นำเข้า 422 รายนามพระสงฆ์ขึ้น Google Sheet ทันที
+                ☁️ นำเข้า <span id="settingsMonksCountBtn">463</span> รายนามพระสงฆ์ขึ้น Google Sheet ทันที
               </button>
             </div>
 

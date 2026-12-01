@@ -152,37 +152,30 @@ function doPost(e) {
 }
 
 /**
- * ตั้งค่าแผ่นงานและหัวตารางทั้ง 4 แผ่นงาน
+ * ตั้งค่าแผ่นงานและหัวตารางทั้ง 4 แผ่นงาน (ตรงตามโครงสร้างใช้งานจริง A-P)
  */
 function setupSheets(ss) {
-  // 1. พระสงฆ์ที่นิมนต์ (คอลัมน์ A ถึง R ตาม Excel + คอลัมน์ระบบ)
+  // 1. พระสงฆ์ที่นิมนต์ (คอลัมน์ A ถึง P)
   let sheet1 = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
   if (!sheet1) sheet1 = ss.insertSheet(SHEET_NAMES.INVITED_MONKS);
   const h1 = [
     [
-      "ลำดับที่",             // A
-      "ภาพ",                 // B
-      "ชื่อลำดับสาขา",       // C
-      "ที่อยู่ (แบบรวมชื่อ)",  // D
-      "ชื่อลำดับสาขา (ย่อ)",  // E
-      "ลำดับสาขา",           // F
-      "ชื่อวัด",              // G
-      "ชื่อพระ / ฉายา",      // H
-      "อายุอุปสมบท",         // I
-      "วันที่",              // J
-      "เดือน",               // K
-      "พ.ศ.",               // L
-      "โทรศัพท์",            // M
-      "ที่อยู่",              // N
-      "พรรษาปัจจุบัน",        // O
-      "การนิมนต์",           // P
-      "อำเภอ",               // Q
-      "จังหวัด",             // R
-      "เลขบัตรประชาชน",      // S
-      "ที่พัก / โรงแรม",      // T
-      "สถานะลงทะเบียน",       // U
-      "เวลาที่ลงทะเบียน",     // V
-      "สถานะรับใบปวารณา"     // W
+      "รหัส",                 // A (1)
+      "เลขบัตรประชาชน",        // B (2)
+      "ชื่อ / ฉายา",          // C (3)
+      "ลำดับสาขา",            // D (4)
+      "ชื่อวัด",               // E (5)
+      "อำเภอ",                // F (6)
+      "จังหวัด",              // G (7)
+      "พรรษา",                // H (8)
+      "เบอร์โทรศัพท์",         // I (9)
+      "ที่พัก / โรงแรม",       // J (10)
+      "สิทธิ์รับใบปวารณา",     // K (11)
+      "จำนวนปัจจัย",           // L (12)
+      "สถานะลงทะเบียน",        // M (13)
+      "เวลาที่ลงทะเบียน",      // N (14)
+      "ประเภทของชำร่วย",       // O (15)
+      "สถานะรับของชำร่วย"      // P (16)
     ]
   ];
   sheet1.getRange(1, 1, 1, h1[0].length).setValues(h1)
@@ -191,11 +184,23 @@ function setupSheets(ss) {
     .setFontColor("#92400e");
   sheet1.setFrozenRows(1);
 
-  // 2. ลงทะเบียนพระนอกรายชื่อ
+  // 2. ลงทะเบียนพระนอกรายชื่อ (คอลัมน์ A ถึง K)
   let sheet2 = ss.getSheetByName(SHEET_NAMES.WALKIN_MONKS);
   if (!sheet2) sheet2 = ss.insertSheet(SHEET_NAMES.WALKIN_MONKS);
   const h2 = [
-    ["ลำดับที่", "รหัส", "เลขบัตรประชาชน", "ชื่อ / ฉายา", "ชื่อวัด", "พรรษา", "จังหวัด", "เบอร์โทรศัพท์", "สถานะลงทะเบียน", "เวลาที่ลงทะเบียน", "ลิงก์รูปถ่าย"]
+    [
+      "รหัส",                 // A (1)
+      "เลขบัตรประชาชน",        // B (2)
+      "ชื่อ / ฉายา",          // C (3)
+      "ชื่อวัด",               // D (4)
+      "พรรษา",                // E (5)
+      "จังหวัด",              // F (6)
+      "เบอร์โทรศัพท์",         // G (7)
+      "สถานะลงทะเบียน",        // H (8)
+      "เวลาที่ลงทะเบียน",      // I (9)
+      "ลิงก์รูปถ่าย",          // J (10)
+      "ชื่อพระที่รับแทน"       // K (11)
+    ]
   ];
   sheet2.getRange(1, 1, 1, h2[0].length).setValues(h2)
     .setFontWeight("bold")
@@ -203,11 +208,11 @@ function setupSheets(ss) {
     .setFontColor("#9a3412");
   sheet2.setFrozenRows(1);
 
-  // 3. ลงทะเบียนญาติโยม
+  // 3. ลงทะเบียนญาติโยม (คอลัมน์ A ถึง J)
   let sheet3 = ss.getSheetByName(SHEET_NAMES.LAYPEOPLE);
   if (!sheet3) sheet3 = ss.insertSheet(SHEET_NAMES.LAYPEOPLE);
   const h3 = [
-    ["ลำดับที่", "รหัส", "เลขบัตรประชาชน", "ชื่อ - นามสกุล", "วันเกิด", "เพศ", "ที่อยู่", "เบอร์โทรศัพท์", "เบอร์ติดต่อฉุกเฉิน", "เวลาที่ลงทะเบียน", "ลิงก์รูปถ่าย"]
+    ["รหัส", "เลขบัตรประชาชน", "ชื่อ - นามสกุล", "วันเกิด", "เพศ", "ที่อยู่", "เบอร์โทรศัพท์", "เบอร์ติดต่อฉุกเฉิน", "เวลาที่ลงทะเบียน", "ลิงก์รูปถ่าย"]
   ];
   sheet3.getRange(1, 1, 1, h3[0].length).setValues(h3)
     .setFontWeight("bold")
@@ -229,7 +234,7 @@ function setupSheets(ss) {
 }
 
 /**
- * นำเข้ารายชื่อพระนิมนต์
+ * นำเข้ารายชื่อพระนิมนต์ (โครงสร้าง A ถึง P จำนวน 16 คอลัมน์)
  */
 function importMonksBatch(ss, monks) {
   let sheet = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
@@ -237,6 +242,19 @@ function importMonksBatch(ss, monks) {
     setupSheets(ss);
     sheet = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
   }
+
+  // อัปเดตหัวตาราง A-P ให้ครบถ้วนเสมอ (รวม ประเภทของชำร่วย และ สถานะรับของชำร่วย)
+  const h1 = [[
+    "รหัส", "เลขบัตรประชาชน", "ชื่อ / ฉายา", "ลำดับสาขา", "ชื่อวัด",
+    "อำเภอ", "จังหวัด", "พรรษา", "เบอร์โทรศัพท์", "ที่พัก / โรงแรม",
+    "สิทธิ์รับใบปวารณา", "จำนวนปัจจัย", "สถานะลงทะเบียน", "เวลาที่ลงทะเบียน",
+    "ประเภทของชำร่วย", "สถานะรับของชำร่วย"
+  ]];
+  sheet.getRange(1, 1, 1, h1[0].length).setValues(h1)
+    .setFontWeight("bold")
+    .setBackground("#fef3c7")
+    .setFontColor("#92400e");
+  sheet.setFrozenRows(1);
 
   // Clear existing data rows except header safely
   const maxRows = sheet.getMaxRows();
@@ -247,32 +265,32 @@ function importMonksBatch(ss, monks) {
 
   if (!monks || monks.length === 0) return 0;
 
-  const rows = monks.map((m, idx) => [
-    idx + 1,                                            // A: ลำดับที่
-    m.photoUrl ? '=IMAGE("' + m.photoUrl + '")' : "",   // B: ภาพ (สูตร =IMAGE() หรือ URL)
-    m.branchName1 || m.branch || "",                    // C: ชื่อลำดับสาขา
-    m.fullAddressWithName || "",                        // D: ที่อยู่ (แบบรวมชื่อ)
-    m.branchName2 || "",                                // E: ชื่อลำดับสาขา (ย่อ)
-    m.branchNo || "",                                   // F: ลำดับสาขา
-    m.temple || "",                                     // G: ชื่อวัด
-    m.name || "",                                       // H: ชื่อพระ
-    m.ordainAge || "",                                  // I: อายุอุปสมบท
-    m.ordainDay || "",                                  // J: วันที่
-    m.ordainMonth || "",                                // K: เดือน
-    m.ordainYear || "",                                 // L: พ.ศ.
-    m.phone || "",                                      // M: โทรศัพท์
-    m.address || "",                                    // N: ที่อยู่
-    m.vassa || 0,                                       // O: พรรษาปัจจุบัน
-    m.invited || "Y",                                   // P: การนิมนต์ (Y หรือ N/A)
-    m.district || "",                                   // Q: อำเภอ
-    m.province || "",                                   // R: จังหวัด
-    m.idCard || "",                                     // S: เลขบัตรประชาชน
-    m.hotel || "",                                      // T: ที่พัก / โรงแรม
-    m.status || "ยังไม่ลงทะเบียน",                      // U: สถานะลงทะเบียน
-    m.registeredAt || "",                               // V: เวลาที่ลงทะเบียน
-    m.slipStatus || "ยังไม่ได้รับ"                       // W: สถานะรับใบปวารณา
-  ]);
+  const rows = monks.map((m, idx) => {
+    const st = m.status || "ยังไม่ลงทะเบียน";
+    const souvStatus = m.souvenirStatus || (st === "ลงทะเบียนแล้ว" ? "รับของชำร่วยแล้ว" : "ยังไม่ได้รับ");
+    return [
+      m.id || ("MK" + String(idx + 1).padStart(4, "0")),  // A: รหัส
+      m.idCard || "",                                     // B: เลขบัตรประชาชน
+      m.name || "",                                       // C: ชื่อ / ฉายา
+      m.branch || m.branchName1 || "",                    // D: ลำดับสาขา (คงคำเดิม + เลขอารบิก)
+      m.temple || "",                                     // E: ชื่อวัด
+      m.district || "",                                   // F: อำเภอ
+      m.province || "",                                   // G: จังหวัด
+      m.vassa || 0,                                       // H: พรรษา
+      m.phone || "",                                      // I: เบอร์โทรศัพท์
+      m.hotel || "",                                      // J: ที่พัก / โรงแรม
+      m.slipRight || (m.invited === "Y" ? "มีสิทธิ์" : ""), // K: สิทธิ์รับใบปวารณา
+      m.amount ? m.amount : "",                           // L: จำนวนปัจจัย
+      st,                                                 // M: สถานะลงทะเบียน
+      m.registeredAt || "",                               // N: เวลาที่ลงทะเบียน
+      m.souvenirType || "",                               // O: ประเภทของชำร่วย (A, B, C)
+      souvStatus                                          // P: สถานะรับของชำร่วย
+    ];
+  });
 
+  // ตั้งฟอร์แมตข้อความ (@) สำหรับเลขบัตรและเบอร์โทรศัพท์เพื่อไม่ให้ศูนย์นำหน้าหาย
+  sheet.getRange(2, 2, rows.length, 1).setNumberFormat("@");
+  sheet.getRange(2, 9, rows.length, 1).setNumberFormat("@");
   sheet.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
   return rows.length;
 }
@@ -312,6 +330,16 @@ function registerMonk(ss, data) {
   const colPhone = findCol1Based(["เบอร์โทรศัพท์", "เบอร์โทร", "โทรศัพท์", "phone", "tel"], 9);
   const colHotel = findCol1Based(["ที่พัก / โรงแรม", "ที่พัก/โรงแรม", "ที่พัก", "โรงแรม", "hotel", "room"], 10);
   const colSlip = findCol1Based(["สิทธิ์รับใบปวารณา", "สิทธิ์ใบปวารณา", "สิทธิ์", "slip"], 11);
+  let colSouvenirType = findCol1Based(["ประเภทของชำร่วย", "type ของชำร่วย", "ของชำร่วย"], 15);
+  let colSouvenirStatus = findCol1Based(["สถานะรับของชำร่วย", "สถานะของชำร่วย"], 16);
+
+  // หากหัวตารางคอลัมน์ O และ P ยังไม่มีในชีตเดิม ให้สร้างหัวตารางให้อัตโนมัติ
+  if (!sheet.getRange(1, colSouvenirType).getValue()) {
+    sheet.getRange(1, colSouvenirType).setValue("ประเภทของชำร่วย").setFontWeight("bold");
+  }
+  if (!sheet.getRange(1, colSouvenirStatus).getValue()) {
+    sheet.getRange(1, colSouvenirStatus).setValue("สถานะรับของชำร่วย").setFontWeight("bold");
+  }
 
   const searchName = (data.name || "").toString().trim().toLowerCase();
   const searchCard = (data.idCard || "").toString().replace(/[-\s]/g, "").trim();
@@ -384,22 +412,32 @@ function registerMonk(ss, data) {
       sheet.getRange(foundRow, colSlip).setValue(String(data.slipRight || "").trim());
     }
 
-    // 5. บันทึกสถานะและเวลา
+    // 5. บันทึกประเภทของชำร่วย ลงในคอลัมน์ O (ถ้าส่งมา)
+    if (data.souvenirType !== undefined && colSouvenirType > 0) {
+      sheet.getRange(foundRow, colSouvenirType).setValue(String(data.souvenirType || "").trim());
+    }
+
+    // 6. บันทึกสถานะลงทะเบียน เวลา และ Auto สถานะรับของชำร่วย = "รับของชำร่วยแล้ว"
     if (colStatus > 0) {
       sheet.getRange(foundRow, colStatus).setValue("ลงทะเบียนแล้ว");
     }
     if (colTime > 0) {
       sheet.getRange(foundRow, colTime).setValue(now);
     }
+    if (colSouvenirStatus > 0) {
+      sheet.getRange(foundRow, colSouvenirStatus).setValue("รับของชำร่วยแล้ว");
+    }
 
     return {
       status: "success",
       isUpdate: true,
-      message: "ลงทะเบียนและบันทึกข้อมูลพระสำเร็จ (บันทึกเลขบัตร, ที่พัก, เบอร์โทรในแถวเดิม)",
+      message: "ลงทะเบียนและบันทึกข้อมูลพระสำเร็จ (อัปเดตสถานะรับของชำร่วยแล้วอัตโนมัติ)",
       registeredAt: now,
       row: foundRow,
       idCard: cardToSave,
       hotel: data.hotel,
+      souvenirType: data.souvenirType,
+      souvenirStatus: "รับของชำร่วยแล้ว",
       phone: data.phone,
       slipRight: data.slipRight
     };
@@ -412,7 +450,49 @@ function registerMonk(ss, data) {
 }
 
 /**
- * ลงทะเบียนพระนอกรายชื่อ (กำหนดให้เลขบัตรประชาชนเป็น Primary Key ห้ามซ้ำ)
+ * อัปเดตสถานะรับของชำร่วยของพระสงฆ์ที่นิมนต์เป็น "รับของชำร่วยแล้ว" (กรณีมีพระนอกรายชื่อรับแทน)
+ * โดยไม่เปลี่ยนแปลงสถานะลงทะเบียนของพระรูปนั้น
+ */
+function markInvitedMonkSouvenirReceived(ss, proxyForId, proxyForName) {
+  const sheet = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
+  if (!sheet) return false;
+
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return false;
+
+  const headers = values[0].map(h => String(h || "").trim());
+  let colId = 1;
+  let colName = 3; // Column C: ชื่อ / ฉายา
+  let colSouvenirStatus = 16; // Column P: สถานะรับของชำร่วย
+
+  for (let j = 0; j < headers.length; j++) {
+    const hj = headers[j].toLowerCase();
+    if (hj.includes("รหัส") || hj === "id") colId = j + 1;
+    else if (hj.includes("ชื่อ / ฉายา") || hj.includes("ชื่อพระ")) colName = j + 1;
+    else if (hj.includes("สถานะรับของชำร่วย") || hj.includes("สถานะของชำร่วย")) colSouvenirStatus = j + 1;
+  }
+
+  if (!sheet.getRange(1, colSouvenirStatus).getValue()) {
+    sheet.getRange(1, colSouvenirStatus).setValue("สถานะรับของชำร่วย").setFontWeight("bold");
+  }
+
+  const targetId = String(proxyForId || "").trim().toLowerCase();
+  const targetName = String(proxyForName || "").trim().toLowerCase();
+  if (!targetId && !targetName) return false;
+
+  for (let i = 1; i < values.length; i++) {
+    const rId = String(values[i][colId - 1] || "").trim().toLowerCase();
+    const rName = String(values[i][colName - 1] || "").trim().toLowerCase();
+    if ((targetId && rId === targetId) || (targetName && rName === targetName)) {
+      sheet.getRange(i + 1, colSouvenirStatus).setValue("รับของชำร่วยแล้ว");
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * ลงทะเบียนพระนอกรายชื่อ (กำหนดให้เลขบัตรประชาชนเป็น Primary Key ห้ามซ้ำ + รองรับการรับของชำร่วยแทน)
  */
 function registerWalkinMonk(ss, data) {
   let sheet = ss.getSheetByName(SHEET_NAMES.WALKIN_MONKS);
@@ -423,6 +503,9 @@ function registerWalkinMonk(ss, data) {
   if (!sheet.getRange(1, 10).getValue()) {
     sheet.getRange(1, 10).setValue("ลิงก์รูปถ่าย").setFontWeight("bold");
   }
+  if (!sheet.getRange(1, 11).getValue()) {
+    sheet.getRange(1, 11).setValue("ชื่อพระที่รับแทน").setFontWeight("bold");
+  }
 
   const now = Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd HH:mm:ss");
   const newId = "WK" + Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyyMMdd-HHmmss");
@@ -430,6 +513,8 @@ function registerWalkinMonk(ss, data) {
   const cleanId = String(data.idCard || "").replace(/[-\s]/g, "").trim();
   const searchName = String(data.name || "").trim().toLowerCase();
   const searchTemple = String(data.temple || "").trim().toLowerCase();
+  const proxyForName = String(data.proxyForName || "").trim();
+  const proxyForId = String(data.proxyForId || "").trim();
 
   const dataRange = sheet.getDataRange();
   const values = dataRange.getValues();
@@ -479,10 +564,18 @@ function registerWalkinMonk(ss, data) {
       data.phone || "",
       "ลงทะเบียนแล้ว",
       now,
-      photoUrl
+      photoUrl,
+      proxyForName
     ];
 
+    sheet.getRange(primaryRowIndex, 2, 1, 1).setNumberFormat("@");
+    sheet.getRange(primaryRowIndex, 7, 1, 1).setNumberFormat("@");
     sheet.getRange(primaryRowIndex, 1, 1, updatedRow.length).setValues([updatedRow]);
+
+    // หากมีระบุพระที่รับแทน ให้อัปเดตสถานะรับของชำร่วยในชีตพระสงฆ์ที่นิมนต์ทันที
+    if (proxyForName || proxyForId) {
+      markInvitedMonkSouvenirReceived(ss, proxyForId, proxyForName);
+    }
 
     // หากมีแถวซ้ำซ้อนเดิมที่เคยบันทึกไว้เกิน 1 แถว ให้ลบแถวซ้ำออก (ลบจากล่างขึ้นบน)
     if (matchingRowIndices.length > 1) {
@@ -499,6 +592,7 @@ function registerWalkinMonk(ss, data) {
       status: "success",
       isUpdate: true,
       id: existingId,
+      proxyForName: proxyForName,
       message: "อัปเดตข้อมูลพระนอกรายชื่อสำเร็จ (เลขบัตรประชาชนมีในระบบแล้ว)",
       registeredAt: now
     };
@@ -524,14 +618,25 @@ function registerWalkinMonk(ss, data) {
     data.phone || "",
     "ลงทะเบียนแล้ว",
     now,
-    newPhotoUrl
+    newPhotoUrl,
+    proxyForName
   ];
 
   sheet.appendRow(newRow);
+  const appendedRowIdx = sheet.getLastRow();
+  sheet.getRange(appendedRowIdx, 2, 1, 1).setNumberFormat("@");
+  sheet.getRange(appendedRowIdx, 7, 1, 1).setNumberFormat("@");
+
+  // หากมีระบุพระที่รับแทน ให้อัปเดตสถานะรับของชำร่วยในชีตพระสงฆ์ที่นิมนต์ทันที
+  if (proxyForName || proxyForId) {
+    markInvitedMonkSouvenirReceived(ss, proxyForId, proxyForName);
+  }
+
   return {
     status: "success",
     isUpdate: false,
     id: data.id || newId,
+    proxyForName: proxyForName,
     message: "บันทึกพระนอกรายชื่อสำเร็จ",
     registeredAt: now
   };
@@ -887,11 +992,18 @@ function getSheetDataAsJson(ss, sheetName) {
     const row = values[i];
     const obj = {};
     for (let j = 0; j < headers.length; j++) {
-      obj[headers[j]] = row[j];
+      const hName = String(headers[j] || "").trim();
+      if (hName) {
+        obj[hName] = row[j];
+      }
     }
-    // สำหรับชีตพระสงฆ์ที่นิมนต์: ดึงคอลัมน์ J (ที่พัก/โรงแรม) และคอลัมน์ K (สิทธิ์รับใบปวารณา) ให้แม่นยำ 100%
+    // สำหรับชีตพระสงฆ์ที่นิมนต์: ดึงคอลัมน์ J, K, O, P ให้แม่นยำ 100%
     if (sheetName === SHEET_NAMES.INVITED_MONKS) {
       obj["_colJ"] = (row[9] !== undefined && row[9] !== null) ? String(row[9]).trim() : "";
+      obj["_colK"] = (row[10] !== undefined && row[10] !== null) ? String(row[10]).trim() : "";
+      obj["_colO"] = (row[14] !== undefined && row[14] !== null) ? String(row[14]).trim() : "";
+      obj["_colP"] = (row[15] !== undefined && row[15] !== null) ? String(row[15]).trim() : "";
+    } else if (sheetName === SHEET_NAMES.WALKIN_MONKS) {
       obj["_colK"] = (row[10] !== undefined && row[10] !== null) ? String(row[10]).trim() : "";
     }
     list.push(obj);

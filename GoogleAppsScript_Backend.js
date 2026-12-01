@@ -152,10 +152,10 @@ function doPost(e) {
 }
 
 /**
- * ตั้งค่าแผ่นงานและหัวตารางทั้ง 4 แผ่นงาน (ตรงตามโครงสร้างใช้งานจริง A-P)
+ * ตั้งค่าแผ่นงานและหัวตารางทั้ง 4 แผ่นงาน (ตรงตามโครงสร้างใช้งานจริง A-Q)
  */
 function setupSheets(ss) {
-  // 1. พระสงฆ์ที่นิมนต์ (คอลัมน์ A ถึง P)
+  // 1. พระสงฆ์ที่นิมนต์ (คอลัมน์ A ถึง Q)
   let sheet1 = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
   if (!sheet1) sheet1 = ss.insertSheet(SHEET_NAMES.INVITED_MONKS);
   const h1 = [
@@ -175,7 +175,8 @@ function setupSheets(ss) {
       "สถานะลงทะเบียน",        // M (13)
       "เวลาที่ลงทะเบียน",      // N (14)
       "ประเภทของชำร่วย",       // O (15)
-      "สถานะรับของชำร่วย"      // P (16)
+      "สถานะรับของชำร่วย",     // P (16)
+      "ผู้รับของชำร่วยแทน"     // Q (17) - สูตร XLOOKUP ชื่อพระนอกรายชื่อที่รับแทน
     ]
   ];
   sheet1.getRange(1, 1, 1, h1[0].length).setValues(h1)
@@ -183,6 +184,7 @@ function setupSheets(ss) {
     .setBackground("#fef3c7")
     .setFontColor("#92400e");
   sheet1.setFrozenRows(1);
+  ensureProxyLookupColumnQ(sheet1, true);
 
   // 2. ลงทะเบียนพระนอกรายชื่อ (คอลัมน์ A ถึง K)
   let sheet2 = ss.getSheetByName(SHEET_NAMES.WALKIN_MONKS);
@@ -234,7 +236,52 @@ function setupSheets(ss) {
 }
 
 /**
- * นำเข้ารายชื่อพระนิมนต์ (โครงสร้าง A ถึง P จำนวน 16 คอลัมน์)
+ * สร้างสูตร XLOOKUP ในคอลัมน์ Q ของชีต 'พระสงฆ์ที่นิมนต์'
+ * เพื่อตรวจเช็คว่าพระนอกรายชื่อท่านใดรับของชำร่วยแทน (เช็ค Column C กับ Column K ของชีต 'ลงทะเบียนพระนอกรายชื่อ')
+ */
+function ensureProxyLookupColumnQ(sheet, forceRewrite) {
+  if (!sheet) return;
+  const colQ = 17; // Column Q
+  const headerVal = String(sheet.getRange(1, colQ).getValue() || "").trim();
+  const lastRow = sheet.getLastRow();
+
+  if (!headerVal) {
+    sheet.getRange(1, colQ).setValue("ผู้รับของชำร่วยแทน")
+      .setFontWeight("bold")
+      .setBackground("#fef3c7")
+      .setFontColor("#92400e");
+  }
+
+  if (lastRow <= 1) return;
+
+  const existingFormula = sheet.getRange(2, colQ).getFormula() || "";
+  if (!forceRewrite && headerVal && existingFormula.toUpperCase().indexOf("XLOOKUP") !== -1) {
+    return;
+  }
+
+  const walkinSheetName = SHEET_NAMES.WALKIN_MONKS;
+  const formulas = [];
+  for (let r = 2; r <= lastRow; r++) {
+    formulas.push([
+      '=IF(C' + r + '="","",IFERROR(XLOOKUP(C' + r + ',\'' + walkinSheetName + '\'!$K:$K,\'' + walkinSheetName + '\'!$C:$C,""),""))'
+    ]);
+  }
+  sheet.getRange(2, colQ, formulas.length, 1).setFormulas(formulas);
+}
+
+/**
+ * ฟังก์ชันสำหรับกด Run ใน Google Apps Script เพื่อใส่สูตร XLOOKUP คอลัมน์ Q ให้ชีตปัจจุบันทันที
+ */
+function setupProxyXlookupColumnQ() {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
+  if (!sheet) throw new Error("ไม่พบแผ่นงาน " + SHEET_NAMES.INVITED_MONKS);
+  ensureProxyLookupColumnQ(sheet, true);
+  Logger.log("ใส่สูตร XLOOKUP คอลัมน์ Q เรียบร้อยแล้ว");
+}
+
+/**
+ * นำเข้ารายชื่อพระนิมนต์ (โครงสร้าง A ถึง Q จำนวน 17 คอลัมน์)
  */
 function importMonksBatch(ss, monks) {
   let sheet = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
@@ -243,12 +290,12 @@ function importMonksBatch(ss, monks) {
     sheet = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
   }
 
-  // อัปเดตหัวตาราง A-P ให้ครบถ้วนเสมอ (รวม ประเภทของชำร่วย และ สถานะรับของชำร่วย)
+  // อัปเดตหัวตาราง A-Q ให้ครบถ้วนเสมอ (รวม ประเภทของชำร่วย, สถานะรับของชำร่วย และ ผู้รับของชำร่วยแทน XLOOKUP)
   const h1 = [[
     "รหัส", "เลขบัตรประชาชน", "ชื่อ / ฉายา", "ลำดับสาขา", "ชื่อวัด",
     "อำเภอ", "จังหวัด", "พรรษา", "เบอร์โทรศัพท์", "ที่พัก / โรงแรม",
     "สิทธิ์รับใบปวารณา", "จำนวนปัจจัย", "สถานะลงทะเบียน", "เวลาที่ลงทะเบียน",
-    "ประเภทของชำร่วย", "สถานะรับของชำร่วย"
+    "ประเภทของชำร่วย", "สถานะรับของชำร่วย", "ผู้รับของชำร่วยแทน"
   ]];
   sheet.getRange(1, 1, 1, h1[0].length).setValues(h1)
     .setFontWeight("bold")
@@ -265,9 +312,16 @@ function importMonksBatch(ss, monks) {
 
   if (!monks || monks.length === 0) return 0;
 
+  const walkinSheetName = SHEET_NAMES.WALKIN_MONKS;
+  const qFormulas = [];
+
   const rows = monks.map((m, idx) => {
     const st = m.status || "ยังไม่ลงทะเบียน";
     const souvStatus = m.souvenirStatus || (st === "ลงทะเบียนแล้ว" ? "รับของชำร่วยแล้ว" : "ยังไม่ได้รับ");
+    const rowNum = idx + 2;
+    qFormulas.push([
+      '=IF(C' + rowNum + '="","",IFERROR(XLOOKUP(C' + rowNum + ',\'' + walkinSheetName + '\'!$K:$K,\'' + walkinSheetName + '\'!$C:$C,""),""))'
+    ]);
     return [
       m.id || ("MK" + String(idx + 1).padStart(4, "0")),  // A: รหัส
       m.idCard || "",                                     // B: เลขบัตรประชาชน
@@ -292,6 +346,8 @@ function importMonksBatch(ss, monks) {
   sheet.getRange(2, 2, rows.length, 1).setNumberFormat("@");
   sheet.getRange(2, 9, rows.length, 1).setNumberFormat("@");
   sheet.getRange(2, 1, rows.length, rows[0].length).setValues(rows);
+  // ใส่สูตร XLOOKUP ลงในคอลัมน์ Q (คอลัมน์ที่ 17)
+  sheet.getRange(2, 17, qFormulas.length, 1).setFormulas(qFormulas);
   return rows.length;
 }
 
@@ -428,6 +484,9 @@ function registerMonk(ss, data) {
       sheet.getRange(foundRow, colSouvenirStatus).setValue("รับของชำร่วยแล้ว");
     }
 
+    // ตรวจสอบให้แน่ใจว่าคอลัมน์ Q มีสูตร XLOOKUP ผู้รับของชำร่วยแทนแล้ว
+    ensureProxyLookupColumnQ(sheet, false);
+
     return {
       status: "success",
       isUpdate: true,
@@ -476,6 +535,9 @@ function markInvitedMonkSouvenirReceived(ss, proxyForId, proxyForName) {
     sheet.getRange(1, colSouvenirStatus).setValue("สถานะรับของชำร่วย").setFontWeight("bold");
   }
 
+  // ตรวจสอบให้แน่ใจว่าคอลัมน์ Q มีสูตร XLOOKUP ผู้รับของชำร่วยแทนแล้ว
+  ensureProxyLookupColumnQ(sheet, false);
+
   const targetId = String(proxyForId || "").trim().toLowerCase();
   const targetName = String(proxyForName || "").trim().toLowerCase();
   if (!targetId && !targetName) return false;
@@ -489,6 +551,46 @@ function markInvitedMonkSouvenirReceived(ss, proxyForId, proxyForName) {
     }
   }
   return false;
+}
+
+/**
+ * กรณีแก้ไขพระนอกรายชื่อแล้วเอาชื่อรับแทนเดิมออก ให้คืนสถานะรับของชำร่วย (ถ้าพระนิมนต์ไม่ได้ลงทะเบียนเอง และไม่มีคนอื่นรับแทน)
+ */
+function clearInvitedMonkSouvenirIfUnused(ss, oldProxyName, walkinSheet) {
+  const cleanOld = String(oldProxyName || "").trim().toLowerCase();
+  if (!cleanOld) return;
+
+  // เช็คก่อนว่ามีพระนอกรายชื่อรูปอื่นรับแทนชื่อนี้อยู่อีกหรือไม่
+  const wValues = walkinSheet.getDataRange().getValues();
+  for (let i = 1; i < wValues.length; i++) {
+    const otherProxy = String(wValues[i][10] || "").trim().toLowerCase();
+    if (otherProxy === cleanOld) return;
+  }
+
+  const sheet = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
+  if (!sheet) return;
+  const values = sheet.getDataRange().getValues();
+  if (values.length <= 1) return;
+
+  const headers = values[0].map(h => String(h || "").trim());
+  let colName = 3, colStatus = 13, colSouvenirStatus = 16;
+  for (let j = 0; j < headers.length; j++) {
+    const hj = headers[j].toLowerCase();
+    if (hj.includes("ชื่อ / ฉายา") || hj.includes("ชื่อพระ")) colName = j + 1;
+    else if (hj.includes("สถานะลงทะเบียน")) colStatus = j + 1;
+    else if (hj.includes("สถานะรับของชำร่วย") || hj.includes("สถานะของชำร่วย")) colSouvenirStatus = j + 1;
+  }
+
+  for (let i = 1; i < values.length; i++) {
+    const rName = String(values[i][colName - 1] || "").trim().toLowerCase();
+    const rReg = String(values[i][colStatus - 1] || "").trim();
+    if (rName === cleanOld) {
+      if (rReg !== "ลงทะเบียนแล้ว") {
+        sheet.getRange(i + 1, colSouvenirStatus).setValue("ยังไม่ได้รับ");
+      }
+      break;
+    }
+  }
 }
 
 /**
@@ -545,6 +647,7 @@ function registerWalkinMonk(ss, data) {
     // พบข้อมูลเดิม -> ทำการ UPDATE แถวแรกที่พบ
     const primaryRowIndex = matchingRowIndices[0];
     const existingId = values[primaryRowIndex - 1][0] || data.id || newId;
+    const oldProxyName = String(values[primaryRowIndex - 1][10] || "").trim();
     let photoUrl = values[primaryRowIndex - 1][9] || "";
     if (data.photoBase64 && String(data.photoBase64).indexOf("data:image") !== -1) {
       try {
@@ -572,9 +675,17 @@ function registerWalkinMonk(ss, data) {
     sheet.getRange(primaryRowIndex, 7, 1, 1).setNumberFormat("@");
     sheet.getRange(primaryRowIndex, 1, 1, updatedRow.length).setValues([updatedRow]);
 
+    // หากมีการเปลี่ยนแปลงหรือลบชื่อพระที่รับแทนเดิม ให้ตรวจสอบคืนสถานะของรูปเดิม
+    if (oldProxyName && oldProxyName.toLowerCase() !== proxyForName.toLowerCase()) {
+      clearInvitedMonkSouvenirIfUnused(ss, oldProxyName, sheet);
+    }
+
     // หากมีระบุพระที่รับแทน ให้อัปเดตสถานะรับของชำร่วยในชีตพระสงฆ์ที่นิมนต์ทันที
     if (proxyForName || proxyForId) {
       markInvitedMonkSouvenirReceived(ss, proxyForId, proxyForName);
+    } else {
+      const invitedSheet = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
+      if (invitedSheet) ensureProxyLookupColumnQ(invitedSheet, false);
     }
 
     // หากมีแถวซ้ำซ้อนเดิมที่เคยบันทึกไว้เกิน 1 แถว ให้ลบแถวซ้ำออก (ลบจากล่างขึ้นบน)
@@ -997,12 +1108,13 @@ function getSheetDataAsJson(ss, sheetName) {
         obj[hName] = row[j];
       }
     }
-    // สำหรับชีตพระสงฆ์ที่นิมนต์: ดึงคอลัมน์ J, K, O, P ให้แม่นยำ 100%
+    // สำหรับชีตพระสงฆ์ที่นิมนต์: ดึงคอลัมน์ J, K, O, P, Q ให้แม่นยำ 100%
     if (sheetName === SHEET_NAMES.INVITED_MONKS) {
       obj["_colJ"] = (row[9] !== undefined && row[9] !== null) ? String(row[9]).trim() : "";
       obj["_colK"] = (row[10] !== undefined && row[10] !== null) ? String(row[10]).trim() : "";
       obj["_colO"] = (row[14] !== undefined && row[14] !== null) ? String(row[14]).trim() : "";
       obj["_colP"] = (row[15] !== undefined && row[15] !== null) ? String(row[15]).trim() : "";
+      obj["_colQ"] = (row[16] !== undefined && row[16] !== null) ? String(row[16]).trim() : "";
     } else if (sheetName === SHEET_NAMES.WALKIN_MONKS) {
       obj["_colK"] = (row[10] !== undefined && row[10] !== null) ? String(row[10]).trim() : "";
     }

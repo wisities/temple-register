@@ -1,6 +1,8 @@
-﻿[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$ErrorActionPreference = "Stop"
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 $OutputEncoding = [System.Text.Encoding]::UTF8
 
+Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $xlsxPath = Join-Path $PSScriptRoot "1 ธันวาคม 69.xlsx"
@@ -28,7 +30,8 @@ function Read-XmlEntry($zip, $path) {
     return [xml]$txt
 }
 
-$zip = [System.IO.Compression.ZipFile]::OpenRead($xlsxPath)
+$xlsxStream = [System.IO.File]::Open($xlsxPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+$zip = New-Object System.IO.Compression.ZipArchive($xlsxStream, [System.IO.Compression.ZipArchiveMode]::Read)
 
 # 1. Shared Strings
 $ssXml = Read-XmlEntry $zip "xl/sharedStrings.xml"
@@ -106,19 +109,22 @@ if ($metaXml -and $rvDataXml -and $rvRelXml -and $rvRelsXml) {
 
 Write-Host "Mapped $($vmToMedia.Count) RichData image references."
 
-# Prepare assets/monks directory
+# 3. Parse Sheet 1 (ทะเบียนสาขา)
+$sXml = Read-XmlEntry $zip "xl/worksheets/sheet1.xml"
+$nsS = New-Object System.Xml.XmlNamespaceManager($sXml.NameTable)
+$nsS.AddNamespace("x", "http://schemas.openxmlformats.org/spreadsheetml/2006/main")
+$rows = $sXml.SelectNodes("//x:sheetData/x:row", $nsS)
+if (-not $rows -or $rows.Count -lt 2) {
+    throw "No data rows found in sheet1.xml"
+}
+
+# Prepare assets/monks directory only after XML is successfully loaded
 $monksImgDir = Join-Path $PSScriptRoot "assets\monks"
 if (-not (Test-Path $monksImgDir)) {
     New-Item -ItemType Directory -Path $monksImgDir -Force | Out-Null
 } else {
     Get-ChildItem -Path $monksImgDir -Filter "monk_row_*.jpg" | Remove-Item -Force
 }
-
-# 3. Parse Sheet 1 (ทะเบียนสาขา)
-$sXml = Read-XmlEntry $zip "xl/worksheets/sheet1.xml"
-$nsS = New-Object System.Xml.XmlNamespaceManager($sXml.NameTable)
-$nsS.AddNamespace("x", "http://schemas.openxmlformats.org/spreadsheetml/2006/main")
-$rows = $sXml.SelectNodes("//x:sheetData/x:row", $nsS)
 
 $formatted = @()
 $extractedPhotos = 0
@@ -235,6 +241,7 @@ for ($r = 1; $r -lt $rows.Count; $r++) {
         hotel          = $rawHotel
         souvenirType   = $rawSouvenir
         souvenirStatus = "ยังไม่ได้รับ"
+        souvenirProxyBy = ""
         slipRight      = $slipRight
         allowSlip      = $allowSlip
         amount         = 0
@@ -246,6 +253,12 @@ for ($r = 1; $r -lt $rows.Count; $r++) {
 }
 
 $zip.Dispose()
+$xlsxStream.Close()
+$xlsxStream.Dispose()
+
+if ($formatted.Count -eq 0) {
+    throw "Aborted: 0 monks parsed."
+}
 
 $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $utf8Bom   = New-Object System.Text.UTF8Encoding($true)
@@ -255,10 +268,13 @@ $jsonText = $formatted | ConvertTo-Json -Depth 5
 [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot "monks_data.js"), ("window.INITIAL_MONKS_DATA = " + $jsonText + ";`r`n"), $utf8NoBom)
 [System.IO.File]::WriteAllText((Join-Path $PSScriptRoot "monks_seed.json"), $jsonText, $utf8NoBom)
 
-# Also generate ready-to-import CSV (UTF-8 BOM) matching Google Sheets A-P columns
+# Also generate ready-to-import CSV (UTF-8 BOM) matching Google Sheets A-Q columns (Col Q uses XLOOKUP)
 $csvLines = New-Object System.Collections.Generic.List[string]
-$csvLines.Add("รหัส,เลขบัตรประชาชน,ชื่อ / ฉายา,ลำดับสาขา,ชื่อวัด,อำเภอ,จังหวัด,พรรษา,เบอร์โทรศัพท์,ที่พัก / โรงแรม,สิทธิ์รับใบปวารณา,จำนวนปัจจัย,สถานะลงทะเบียน,เวลาที่ลงทะเบียน,ประเภทของชำร่วย,สถานะรับของชำร่วย")
+$csvLines.Add("รหัส,เลขบัตรประชาชน,ชื่อ / ฉายา,ลำดับสาขา,ชื่อวัด,อำเภอ,จังหวัด,พรรษา,เบอร์โทรศัพท์,ที่พัก / โรงแรม,สิทธิ์รับใบปวารณา,จำนวนปัจจัย,สถานะลงทะเบียน,เวลาที่ลงทะเบียน,ประเภทของชำร่วย,สถานะรับของชำร่วย,ผู้รับของชำร่วยแทน")
+$rowIdxCsv = 1
 foreach ($m in $formatted) {
+    $rowIdxCsv++
+    $xlookupFormula = "=IF(C${rowIdxCsv}=`"`",`"`",IFERROR(XLOOKUP(C${rowIdxCsv},'ลงทะเบียนพระนอกรายชื่อ'!`$K:`$K,'ลงทะเบียนพระนอกรายชื่อ'!`$C:`$C,`"`"),`"`"))"
     $cols = @(
         $m.id,
         $m.idCard,
@@ -275,7 +291,8 @@ foreach ($m in $formatted) {
         $m.status,
         "",
         $m.souvenirType,
-        $m.souvenirStatus
+        $m.souvenirStatus,
+        $xlookupFormula
     ) | ForEach-Object { '"' + (([string]$_) -replace '"', '""') + '"' }
     $csvLines.Add(($cols -join ","))
 }

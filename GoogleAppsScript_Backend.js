@@ -152,10 +152,10 @@ function doPost(e) {
 }
 
 /**
- * ตั้งค่าแผ่นงานและหัวตารางทั้ง 4 แผ่นงาน (ตรงตามโครงสร้างใช้งานจริง A-Q)
+ * ตั้งค่าแผ่นงานและหัวตารางทั้ง 4 แผ่นงาน (ตรงตามโครงสร้างใช้งานจริง A-R)
  */
 function setupSheets(ss) {
-  // 1. พระสงฆ์ที่นิมนต์ (คอลัมน์ A ถึง Q)
+  // 1. พระสงฆ์ที่นิมนต์ (คอลัมน์ A ถึง R)
   let sheet1 = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
   if (!sheet1) sheet1 = ss.insertSheet(SHEET_NAMES.INVITED_MONKS);
   const h1 = [
@@ -176,7 +176,8 @@ function setupSheets(ss) {
       "เวลาที่ลงทะเบียน",      // N (14)
       "ประเภทของชำร่วย",       // O (15)
       "สถานะรับของชำร่วย",     // P (16)
-      "ผู้รับของชำร่วยแทน"     // Q (17) - สูตร XLOOKUP ชื่อพระนอกรายชื่อที่รับแทน
+      "ผู้รับของชำร่วยแทน",    // Q (17) - สูตร XLOOKUP ชื่อพระนอกรายชื่อที่รับแทน
+      "ลิงก์รูปถ่าย"           // R (18) - รูปถ่ายที่อัปโหลด / เว็บแคม / บัตรประชาชน
     ]
   ];
   sheet1.getRange(1, 1, 1, h1[0].length).setValues(h1)
@@ -290,12 +291,12 @@ function importMonksBatch(ss, monks) {
     sheet = ss.getSheetByName(SHEET_NAMES.INVITED_MONKS);
   }
 
-  // อัปเดตหัวตาราง A-Q ให้ครบถ้วนเสมอ (รวม ประเภทของชำร่วย, สถานะรับของชำร่วย และ ผู้รับของชำร่วยแทน XLOOKUP)
+  // อัปเดตหัวตาราง A-R ให้ครบถ้วนเสมอ (รวม ประเภทของชำร่วย, สถานะรับของชำร่วย, ผู้รับของชำร่วยแทน XLOOKUP, ลิงก์รูปถ่าย)
   const h1 = [[
     "รหัส", "เลขบัตรประชาชน", "ชื่อ / ฉายา", "ลำดับสาขา", "ชื่อวัด",
     "อำเภอ", "จังหวัด", "พรรษา", "เบอร์โทรศัพท์", "ที่พัก / โรงแรม",
     "สิทธิ์รับใบปวารณา", "จำนวนปัจจัย", "สถานะลงทะเบียน", "เวลาที่ลงทะเบียน",
-    "ประเภทของชำร่วย", "สถานะรับของชำร่วย", "ผู้รับของชำร่วยแทน"
+    "ประเภทของชำร่วย", "สถานะรับของชำร่วย", "ผู้รับของชำร่วยแทน", "ลิงก์รูปถ่าย"
   ]];
   sheet.getRange(1, 1, 1, h1[0].length).setValues(h1)
     .setFontWeight("bold")
@@ -388,13 +389,17 @@ function registerMonk(ss, data) {
   const colSlip = findCol1Based(["สิทธิ์รับใบปวารณา", "สิทธิ์ใบปวารณา", "สิทธิ์", "slip"], 11);
   let colSouvenirType = findCol1Based(["ประเภทของชำร่วย", "type ของชำร่วย", "ของชำร่วย"], 15);
   let colSouvenirStatus = findCol1Based(["สถานะรับของชำร่วย", "สถานะของชำร่วย"], 16);
+  let colPhoto = findCol1Based(["ลิงก์รูปถ่าย", "รูปถ่าย", "photo"], 18);
 
-  // หากหัวตารางคอลัมน์ O และ P ยังไม่มีในชีตเดิม ให้สร้างหัวตารางให้อัตโนมัติ
+  // หากหัวตารางคอลัมน์ O, P และ R ยังไม่มีในชีตเดิม ให้สร้างหัวตารางให้อัตโนมัติ
   if (!sheet.getRange(1, colSouvenirType).getValue()) {
     sheet.getRange(1, colSouvenirType).setValue("ประเภทของชำร่วย").setFontWeight("bold");
   }
   if (!sheet.getRange(1, colSouvenirStatus).getValue()) {
     sheet.getRange(1, colSouvenirStatus).setValue("สถานะรับของชำร่วย").setFontWeight("bold");
+  }
+  if (!sheet.getRange(1, colPhoto).getValue()) {
+    sheet.getRange(1, colPhoto).setValue("ลิงก์รูปถ่าย").setFontWeight("bold");
   }
 
   const searchName = (data.name || "").toString().trim().toLowerCase();
@@ -484,6 +489,17 @@ function registerMonk(ss, data) {
       sheet.getRange(foundRow, colSouvenirStatus).setValue("รับของชำร่วยแล้ว");
     }
 
+    // 7. บันทึกรูปถ่าย (กรณีอัปโหลด / เว็บแคม / ดึงจากบัตรประชาชน) ลงคอลัมน์ R
+    let savedPhotoUrl = "";
+    if (data.photoBase64 && String(data.photoBase64).indexOf("data:image") !== -1 && colPhoto > 0) {
+      try {
+        savedPhotoUrl = savePhotoToDrive(data.photoBase64, "monk_" + (cardToSave || data.id || ("row" + foundRow)));
+        sheet.getRange(foundRow, colPhoto).setValue(savedPhotoUrl);
+      } catch (imgErr) {
+        console.warn("Invited monk photo upload error:", imgErr);
+      }
+    }
+
     // ตรวจสอบให้แน่ใจว่าคอลัมน์ Q มีสูตร XLOOKUP ผู้รับของชำร่วยแทนแล้ว
     ensureProxyLookupColumnQ(sheet, false);
 
@@ -497,6 +513,7 @@ function registerMonk(ss, data) {
       hotel: data.hotel,
       souvenirType: data.souvenirType,
       souvenirStatus: "รับของชำร่วยแล้ว",
+      photoUrl: savedPhotoUrl,
       phone: data.phone,
       slipRight: data.slipRight
     };
@@ -1118,13 +1135,14 @@ function getSheetDataAsJson(ss, sheetName) {
         obj[hName] = cellVal;
       }
     }
-    // สำหรับชีตพระสงฆ์ที่นิมนต์: ดึงคอลัมน์ J, K, O, P, Q ให้แม่นยำ 100%
+    // สำหรับชีตพระสงฆ์ที่นิมนต์: ดึงคอลัมน์ J, K, O, P, Q, R ให้แม่นยำ 100%
     if (sheetName === SHEET_NAMES.INVITED_MONKS) {
       obj["_colJ"] = (row[9] !== undefined && row[9] !== null) ? String(row[9]).trim() : "";
       obj["_colK"] = (row[10] !== undefined && row[10] !== null) ? String(row[10]).trim() : "";
       obj["_colO"] = (row[14] !== undefined && row[14] !== null) ? String(row[14]).trim() : "";
       obj["_colP"] = (row[15] !== undefined && row[15] !== null) ? String(row[15]).trim() : "";
       obj["_colQ"] = (row[16] !== undefined && row[16] !== null) ? String(row[16]).trim() : "";
+      obj["_colR"] = (row[17] !== undefined && row[17] !== null) ? String(row[17]).trim() : "";
     } else if (sheetName === SHEET_NAMES.WALKIN_MONKS) {
       obj["_colK"] = (row[10] !== undefined && row[10] !== null) ? String(row[10]).trim() : "";
     }

@@ -16,6 +16,7 @@ const state = {
   laypeople: [],
   slips: [],
   currentSelectedMonk: null,
+  currentInvitedMonkPhoto: "",
   currentSlipMonk: null,
   editingWalkinId: null,
   selectedWalkinProxyMonk: null,
@@ -57,35 +58,102 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 });
 
+const ENTITY_PHOTO_CONFIG = {
+  invited: {
+    videoId: "invitedWebcamVideo",
+    imgId: "infoMonkPhoto",
+    emptyId: "infoMonkPhotoEmpty",
+    canvasId: "invitedPhotoCanvas",
+    btnStartId: "btnInvitedStartCamera",
+    btnSnapId: "btnInvitedSnapPhoto",
+    controlsId: "invitedCameraControls",
+    fileInputId: "invitedPhotoFileInput",
+    keepControlsVisible: true
+  },
+  walkin: {
+    videoId: "walkinWebcamVideo",
+    imgId: "walkinMonkPhoto",
+    emptyId: "walkinPhotoEmpty",
+    canvasId: "walkinPhotoCanvas",
+    btnStartId: "btnWalkinStartCamera",
+    btnSnapId: "btnWalkinSnapPhoto",
+    controlsId: "walkinCameraControls",
+    fileInputId: "walkinPhotoFileInput",
+    keepControlsVisible: true
+  },
+  lay: {
+    videoId: "layWebcamVideo",
+    imgId: "layCardPhotoPreview",
+    emptyId: "layPhotoEmpty",
+    canvasId: "layPhotoCanvas",
+    btnStartId: "btnLayStartCamera",
+    btnSnapId: "btnLaySnapPhoto",
+    controlsId: "layCameraControls",
+    fileInputId: "layPhotoFileInput",
+    keepControlsVisible: false
+  }
+};
+
+function resizeImageDataUrl(rawDataUrl, maxWidth = 480) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const w = Math.min(img.width || maxWidth, maxWidth);
+      const h = Math.round(((img.height || maxWidth) / (img.width || maxWidth)) * w);
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0, w, h);
+      resolve(canvas.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = () => resolve(rawDataUrl);
+    img.src = rawDataUrl;
+  });
+}
+
+function applyEntityPhoto(prefix, dataUrl, sourceLabel = "") {
+  const cfg = ENTITY_PHOTO_CONFIG[prefix];
+  if (!cfg) return;
+
+  if (prefix === "invited") {
+    state.currentInvitedMonkPhoto = dataUrl;
+    if (state.currentSelectedMonk) {
+      state.currentSelectedMonk.photo = dataUrl;
+    }
+    setPhotoPreview(cfg.imgId, cfg.emptyId, dataUrl, cfg.controlsId, cfg.keepControlsVisible);
+  } else if (prefix === "walkin") {
+    if (!state.pendingMonkCardData) state.pendingMonkCardData = {};
+    state.pendingMonkCardData.photo = dataUrl;
+    setPhotoPreview(cfg.imgId, cfg.emptyId, dataUrl, cfg.controlsId, cfg.keepControlsVisible);
+  } else if (prefix === "lay") {
+    state.currentLayPhoto = dataUrl;
+    setPhotoPreview(cfg.imgId, cfg.emptyId, dataUrl, cfg.controlsId, cfg.keepControlsVisible);
+    const badge = document.getElementById("layCardPhotoBadge");
+    if (badge && sourceLabel) {
+      badge.className = "status-badge registered";
+      badge.textContent = sourceLabel;
+    }
+  }
+}
+
 function setupEntityPhotoFileInputs() {
-  const bindInput = (inputId, prefix) => {
-    const input = document.getElementById(inputId);
+  Object.entries(ENTITY_PHOTO_CONFIG).forEach(([prefix, cfg]) => {
+    const input = document.getElementById(cfg.fileInputId);
     if (!input) return;
     input.addEventListener("change", (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
       const reader = new FileReader();
-      reader.onload = (ev) => {
-        const dataUrl = ev.target.result;
-        if (prefix === "walkin") {
-          setPhotoPreview("walkinMonkPhoto", "walkinPhotoEmpty", dataUrl);
-          if (!state.pendingMonkCardData) state.pendingMonkCardData = {};
-          state.pendingMonkCardData.photo = dataUrl;
-        } else {
-          setPhotoPreview("layCardPhotoPreview", "layPhotoEmpty", dataUrl);
-          state.currentLayPhoto = dataUrl;
-          const badge = document.getElementById("layCardPhotoBadge");
-          if (badge) {
-            badge.className = "status-badge registered";
-            badge.textContent = "📁 เลือกรูปจากไฟล์";
-          }
-        }
+      reader.onload = async (ev) => {
+        const resized = await resizeImageDataUrl(ev.target.result, 480);
+        applyEntityPhoto(prefix, resized, "📁 เลือกรูปจากไฟล์");
+        showToast("✓ นำเข้ารูปภาพเรียบร้อยแล้ว", "success");
       };
       reader.readAsDataURL(file);
+      input.value = "";
     });
-  };
-  bindInput("walkinPhotoFileInput", "walkin");
-  bindInput("layPhotoFileInput", "lay");
+  });
 }
 
 function showResultPopup(title, subtitle, detailLines = []) {
@@ -189,11 +257,12 @@ function normalizeDriveImageUrl(url) {
   return s;
 }
 
-function setPhotoPreview(imgId, emptyId, src, cameraControlsId = "") {
+function setPhotoPreview(imgId, emptyId, src, cameraControlsId = "", keepControlsVisible = false) {
   const imgEl = document.getElementById(imgId);
   const emptyEl = document.getElementById(emptyId);
-  const controlsId = cameraControlsId || (imgId === "walkinMonkPhoto" ? "walkinCameraControls" : (imgId === "layCardPhotoPreview" ? "layCameraControls" : ""));
+  const controlsId = cameraControlsId || (imgId === "walkinMonkPhoto" ? "walkinCameraControls" : (imgId === "layCardPhotoPreview" ? "layCameraControls" : (imgId === "infoMonkPhoto" ? "invitedCameraControls" : "")));
   const controlsEl = controlsId ? document.getElementById(controlsId) : null;
+  const keepCtrl = keepControlsVisible || imgId === "walkinMonkPhoto" || imgId === "infoMonkPhoto";
 
   const cleanSrc = (src || "").toString().trim();
   const hasPhoto = cleanSrc !== "" && !cleanSrc.includes("monk_avatar.jpg") && !cleanSrc.includes("receiver_avatar.jpg");
@@ -208,6 +277,7 @@ function setPhotoPreview(imgId, emptyId, src, cameraControlsId = "") {
           imgEl.src = `https://lh3.googleusercontent.com/d/${driveId}=s400`;
           return;
         }
+        imgEl.src = "";
         imgEl.style.display = "none";
         if (emptyEl) emptyEl.style.display = "block";
         if (controlsEl) controlsEl.style.display = "flex";
@@ -215,33 +285,48 @@ function setPhotoPreview(imgId, emptyId, src, cameraControlsId = "") {
       imgEl.src = cleanSrc;
       imgEl.style.display = "block";
     } else {
+      imgEl.onerror = null;
       imgEl.src = "";
       imgEl.style.display = "none";
     }
   }
   if (emptyEl) emptyEl.style.display = hasPhoto ? "none" : "block";
-  if (controlsEl) controlsEl.style.display = hasPhoto ? "none" : "flex";
+  if (controlsEl) controlsEl.style.display = (hasPhoto && !keepCtrl) ? "none" : "flex";
 }
 
-const entityStreams = { walkin: null, lay: null };
+const entityStreams = { invited: null, walkin: null, lay: null };
 
-async function toggleEntityCamera(prefix) {
-  const isWalkin = prefix === "walkin";
-  const video = document.getElementById(isWalkin ? "walkinWebcamVideo" : "layWebcamVideo");
-  const img = document.getElementById(isWalkin ? "walkinMonkPhoto" : "layCardPhotoPreview");
-  const empty = document.getElementById(isWalkin ? "walkinPhotoEmpty" : "layPhotoEmpty");
-  const btnStart = document.getElementById(isWalkin ? "btnWalkinStartCamera" : "btnLayStartCamera");
-  const btnSnap = document.getElementById(isWalkin ? "btnWalkinSnapPhoto" : "btnLaySnapPhoto");
-
+function stopEntityCamera(prefix) {
+  const cfg = ENTITY_PHOTO_CONFIG[prefix];
   if (entityStreams[prefix]) {
     entityStreams[prefix].getTracks().forEach(t => t.stop());
     entityStreams[prefix] = null;
-    if (video) video.style.display = "none";
-    if (btnStart) btnStart.textContent = "📷 เปิดกล้อง";
-    if (btnSnap) btnSnap.disabled = true;
-    const hasImg = img && img.getAttribute("src");
-    if (img) img.style.display = hasImg ? "block" : "none";
-    if (empty) empty.style.display = hasImg ? "none" : "block";
+  }
+  if (!cfg) return;
+  const video = document.getElementById(cfg.videoId);
+  const img = document.getElementById(cfg.imgId);
+  const empty = document.getElementById(cfg.emptyId);
+  const btnStart = document.getElementById(cfg.btnStartId);
+  const btnSnap = document.getElementById(cfg.btnSnapId);
+  if (video) video.style.display = "none";
+  if (btnStart) btnStart.textContent = "📷 เปิดกล้อง";
+  if (btnSnap) btnSnap.disabled = true;
+  const hasImg = img && img.getAttribute("src");
+  if (img) img.style.display = hasImg ? "block" : "none";
+  if (empty) empty.style.display = hasImg ? "none" : "block";
+}
+
+async function toggleEntityCamera(prefix) {
+  const cfg = ENTITY_PHOTO_CONFIG[prefix];
+  if (!cfg) return;
+  const video = document.getElementById(cfg.videoId);
+  const img = document.getElementById(cfg.imgId);
+  const empty = document.getElementById(cfg.emptyId);
+  const btnStart = document.getElementById(cfg.btnStartId);
+  const btnSnap = document.getElementById(cfg.btnSnapId);
+
+  if (entityStreams[prefix]) {
+    stopEntityCamera(prefix);
     return;
   }
 
@@ -257,15 +342,16 @@ async function toggleEntityCamera(prefix) {
     if (btnStart) btnStart.textContent = "✖ ปิดกล้อง";
     if (btnSnap) btnSnap.disabled = false;
   } catch (err) {
-    showToast("ไม่สามารถเปิดกล้องเว็บแคมได้ กรุณาอนุญาตสิทธิ์กล้องหรือเลือกไฟล์รูปภาพ", "warning");
+    showToast("ไม่สามารถเปิดกล้องเว็บแคมได้ กรุณาอนุญาตสิทธิ์กล้องหรืออัปโหลดรูปภาพ", "warning");
   }
 }
 window.toggleEntityCamera = toggleEntityCamera;
 
 function snapEntityPhoto(prefix) {
-  const isWalkin = prefix === "walkin";
-  const video = document.getElementById(isWalkin ? "walkinWebcamVideo" : "layWebcamVideo");
-  const canvas = document.getElementById(isWalkin ? "walkinPhotoCanvas" : "layPhotoCanvas");
+  const cfg = ENTITY_PHOTO_CONFIG[prefix];
+  if (!cfg) return;
+  const video = document.getElementById(cfg.videoId);
+  const canvas = document.getElementById(cfg.canvasId);
   if (!video || !canvas) return;
 
   const w = Math.min(video.videoWidth || 480, 480);
@@ -276,24 +362,52 @@ function snapEntityPhoto(prefix) {
   ctx.drawImage(video, 0, 0, w, h);
   const dataUrl = canvas.toDataURL("image/jpeg", 0.82);
 
-  toggleEntityCamera(prefix); // stop stream
-
-  if (isWalkin) {
-    setPhotoPreview("walkinMonkPhoto", "walkinPhotoEmpty", dataUrl);
-    if (!state.pendingMonkCardData) state.pendingMonkCardData = {};
-    state.pendingMonkCardData.photo = dataUrl;
-  } else {
-    setPhotoPreview("layCardPhotoPreview", "layPhotoEmpty", dataUrl);
-    state.currentLayPhoto = dataUrl;
-    const badge = document.getElementById("layCardPhotoBadge");
-    if (badge) {
-      badge.className = "status-badge registered";
-      badge.textContent = "📸 ถ่ายจากเว็บแคม";
-    }
-  }
+  stopEntityCamera(prefix);
+  applyEntityPhoto(prefix, dataUrl, "📸 ถ่ายจากเว็บแคม");
   showToast("✓ ถ่ายรูปเรียบร้อยแล้ว!", "success");
 }
 window.snapEntityPhoto = snapEntityPhoto;
+
+async function pullCardPhotoForEntity(prefix) {
+  // 1. ลองอ่านสดจากเครื่องอ่านบัตร Smart Card พอร์ต 8084 ก่อน (หากเสียบบัตรอยู่จะได้รูปและเลขบัตรล่าสุด)
+  try {
+    const res = await fetch("http://localhost:8084/api/card", { method: "GET" });
+    const raw = await res.json();
+    if (raw && raw.status === "success" && (raw.photoBase64 || raw.photo)) {
+      const cardPhoto = raw.photoBase64 || raw.photo;
+      const cid = (raw.cid || "").toString().replace(/[-\s]/g, "");
+      if (!state.pendingMonkCardData) state.pendingMonkCardData = {};
+      state.pendingMonkCardData.photo = cardPhoto;
+      if (cid) state.pendingMonkCardData.idCard = cid;
+      if (SmartCardService.lastCardData) SmartCardService.lastCardData.photo = cardPhoto;
+
+      applyEntityPhoto(prefix, cardPhoto, "🪪 ดึงรูปจากบัตรประชาชน");
+      // เติมเลขบัตรให้อัตโนมัติด้วยหากยังว่าง
+      if (prefix === "invited" && cid) {
+        const idInput = document.getElementById("infoMonkIdCard");
+        if (idInput && !idInput.value.trim()) idInput.value = cid;
+      } else if (prefix === "walkin" && cid) {
+        const wIdInput = document.getElementById("walkinIdCard");
+        if (wIdInput && !wIdInput.value.trim()) wIdInput.value = cid;
+      }
+      showToast("✓ ดึงรูปถ่ายจากบัตรประชาชนสำเร็จ!", "success");
+      return;
+    }
+  } catch (e) { }
+
+  // 2. Fallback: ใช้รูปจากบัตรที่ระบบเพิ่งอ่านค้างไว้ในหน่วยความจำล่าสุด
+  const cachedPhoto = (state.pendingMonkCardData && state.pendingMonkCardData.photo)
+    || (SmartCardService.lastCardData && SmartCardService.lastCardData.photo)
+    || "";
+  if (cachedPhoto) {
+    applyEntityPhoto(prefix, cachedPhoto, "🪪 ดึงรูปจากบัตรประชาชน");
+    showToast("✓ นำรูปถ่ายจากบัตรประชาชนล่าสุดมาแสดงเรียบร้อย", "success");
+    return;
+  }
+
+  showToast("⚠️ ยังไม่มีรูปจากบัตรประชาชน กรุณาเสียบบัตรที่เครื่องอ่านบัตรหรือกด 'อัปโหลดรูป / เปิดกล้อง' แทน", "warning");
+}
+window.pullCardPhotoForEntity = pullCardPhotoForEntity;
 
 function extractThaiGivenName(fullName, explicitFirstName = "") {
   if (explicitFirstName && explicitFirstName.trim()) {
@@ -439,9 +553,10 @@ function initData() {
       const souvStatus = (isReg || saved.souvenirStatus === "รับของชำร่วยแล้ว" || proxyReceiverName !== "")
         ? "รับของชำร่วยแล้ว"
         : "ยังไม่ได้รับ";
+      const savedPhoto = (saved.photo && !saved.photo.includes("monk_avatar.jpg")) ? saved.photo : "";
       return {
         ...im,
-        photo: realPhoto,
+        photo: savedPhoto || realPhoto,
         idCard: (saved.idCard && !saved.idCard.startsWith("1-0000-00000-")) ? saved.idCard : (im.idCard || ""),
         hotel: (isReg && saved.hotel !== undefined && saved.hotel !== null && saved.hotel !== "") ? saved.hotel : colJValue,
         souvenirType: souvType || saved.souvenirType || "",
@@ -726,6 +841,10 @@ const SmartCardService = {
           const monk = state.monks.find(m => m.id === matches[0].id);
           if (monk) {
             if (!monk.idCard) monk.idCard = cid;
+            if (!monk.photo && cardObj.photo) {
+              monk.photo = cardObj.photo;
+              state.currentInvitedMonkPhoto = cardObj.photo;
+            }
             displayInvitedMonk(monk, true);
             showToast(`✓ พบบัตรตรงกับรายชื่อ: ${monk.name} (${monk.temple})`, "success");
           }
@@ -1578,6 +1697,11 @@ function triggerMonkScan(searchTerm, cardData = null) {
 window.triggerMonkScan = triggerMonkScan;
 
 function displayInvitedMonk(monk, fromHeldCard = false) {
+  const isSameMonk = state.currentSelectedMonk && state.currentSelectedMonk.id === monk.id;
+  if (!isSameMonk) {
+    state.currentInvitedMonkPhoto = "";
+    stopEntityCamera("invited");
+  }
   state.currentSelectedMonk = monk;
   document.getElementById("monkDetailHeader").textContent = "1.3 ข้อมูลการลงทะเบียนพระสงฆ์";
 
@@ -1590,27 +1714,15 @@ function displayInvitedMonk(monk, fromHeldCard = false) {
     statusBadge.textContent = "• พร้อมลงทะเบียน";
   }
 
-  const photoWrap = document.getElementById("infoMonkPhotoWrap");
-  const photoElem = document.getElementById("infoMonkPhoto");
-  if (photoElem) {
-    const rawPhoto = (monk.photo || "").toString().trim();
-    const hasSheetPhoto = rawPhoto !== "" && !rawPhoto.includes("monk_avatar.jpg");
-    if (hasSheetPhoto) {
-      photoElem.onerror = () => {
-        photoElem.src = "";
-        photoElem.style.display = "none";
-        if (photoWrap) photoWrap.style.display = "none";
-      };
-      photoElem.src = normalizeDriveImageUrl(rawPhoto);
-      photoElem.style.display = "block";
-      if (photoWrap) photoWrap.style.display = "block";
-    } else {
-      photoElem.onerror = null;
-      photoElem.src = "";
-      photoElem.style.display = "none";
-      if (photoWrap) photoWrap.style.display = "none";
-    }
+  let activePhoto = state.currentInvitedMonkPhoto || (monk.photo || "").toString().trim();
+  if (fromHeldCard && !activePhoto && state.pendingMonkCardData && state.pendingMonkCardData.photo) {
+    activePhoto = state.pendingMonkCardData.photo;
+    state.currentInvitedMonkPhoto = activePhoto;
   }
+  const cleanActivePhoto = (activePhoto && !activePhoto.includes("monk_avatar.jpg"))
+    ? normalizeDriveImageUrl(activePhoto)
+    : "";
+  setPhotoPreview("infoMonkPhoto", "infoMonkPhotoEmpty", cleanActivePhoto, "invitedCameraControls", true);
 
   document.getElementById("infoMonkName").textContent = monk.name || "-";
   document.getElementById("infoMonkTemple").textContent = monk.temple || "-";
@@ -1795,6 +1907,9 @@ function confirmMonkRegistration(monk) {
   monk.hotel = parsedHotel.hotel;
   monk.souvenirType = parsedHotel.souvenirType;
   monk.phone = editedPhone;
+  if (state.currentInvitedMonkPhoto) {
+    monk.photo = state.currentInvitedMonkPhoto;
+  }
 
   monk.status = "ลงทะเบียนแล้ว";
   monk.souvenirStatus = "รับของชำร่วยแล้ว"; // Auto อัปเดตสถานะรับของชำร่วยเมื่อลงทะเบียน
@@ -1822,6 +1937,7 @@ function confirmMonkRegistration(monk) {
 
   // Send to Google Sheets if connected
   if (state.gasUrl) {
+    const invitedPhoto = (monk.photo || "").toString().trim();
     callGasApi({
       action: "register_monk",
       id: monk.id,
@@ -1835,9 +1951,14 @@ function confirmMonkRegistration(monk) {
       souvenirType: monk.souvenirType,
       souvenirStatus: "รับของชำร่วยแล้ว",
       slipRight: monk.slipRight,
-      registeredAt: now
+      registeredAt: now,
+      photoBase64: invitedPhoto.startsWith("data:image") ? invitedPhoto : ""
     }).then(res => {
       if (res && res.status === "success") {
+        if (res.photoUrl) {
+          monk.photo = normalizeDriveImageUrl(res.photoUrl);
+          saveLocal("TEMPLE_MONKS_DATA", state.monks);
+        }
         showToast("ซิงก์ข้อมูลขึ้น Google Sheet สำเร็จ", "success");
       }
     });
@@ -2409,6 +2530,9 @@ function saveWalkinMonk() {
 function resetMonkWorkflow() {
   state.currentSelectedMonk = null;
   state.editingWalkinId = null;
+  state.currentInvitedMonkPhoto = "";
+  stopEntityCamera("invited");
+  stopEntityCamera("walkin");
   setWalkinProxyFormState("", "");
 
   const inputCard = document.getElementById("monkIdCardInput");
@@ -3762,6 +3886,26 @@ async function fetchLiveDataFromSheet(notify = false) {
       if (json.monks && json.monks.length > 0) {
         const sampleName = json.monks[0]["ชื่อ / ฉายา"] || json.monks[0].name || "";
         if (!sampleName.includes("???")) {
+          const localInvitedPhotoMap = {};
+          state.monks.forEach(lm => {
+            const p = (lm.photo || "").toString().trim();
+            if (p && !p.startsWith("=IMAGE") && !p.includes("monk_avatar.jpg")) {
+              if (lm.id) localInvitedPhotoMap[lm.id] = p;
+              const lk = (lm.name || "").toString().trim();
+              if (lk) localInvitedPhotoMap[lk] = p;
+            }
+          });
+          const resolveInvitedPhoto = (rawSheet, seedPhoto, idKey, nameKey) => {
+            const cleaned = (rawSheet || "").toString().trim();
+            if (cleaned && !cleaned.startsWith("=IMAGE") && !cleaned.includes("monk_avatar.jpg")) {
+              return normalizeDriveImageUrl(cleaned);
+            }
+            if (seedPhoto && !seedPhoto.includes("monk_avatar.jpg")) {
+              return seedPhoto;
+            }
+            return localInvitedPhotoMap[idKey] || localInvitedPhotoMap[nameKey] || "";
+          };
+
           const seedList = window.INITIAL_MONKS_DATA || [];
           const seedByName = {};
           seedList.forEach(sm => {
@@ -3782,7 +3926,10 @@ async function fetchLiveDataFromSheet(notify = false) {
               const nameKey = (im.name || "").toString().trim();
               const live = nameKey ? liveByName[nameKey] : null;
               const matchedProxy = nameKey ? proxyByTargetMap.get(nameKey) : null;
-              const realPhoto = (im.photo && !im.photo.includes("monk_avatar.jpg")) ? im.photo : "";
+              const livePhotoRaw = live
+                ? (live._colR || live["ลิงก์รูปถ่าย"] || live["รูปถ่าย"] || live["รูป"] || live["ภาพ"] || "")
+                : "";
+              const realPhoto = resolveInvitedPhoto(livePhotoRaw, im.photo, im.id, nameKey);
 
               if (!live) {
                 const proxyReceiverName = (matchedProxy && matchedProxy.name) ? matchedProxy.name.toString().trim() : "";
@@ -3827,13 +3974,12 @@ async function fetchLiveDataFromSheet(notify = false) {
           } else {
             // กรณี Google Sheet อัปเดตเป็นฐานข้อมูลล่าสุดครบถ้วนแล้ว
             state.monks = json.monks.map((m, idx) => {
+              const mId = m["รหัส"] || m.id;
               const mName = (m["ชื่อ / ฉายา"] || m.name || "").toString().trim();
               const seedMatch = mName ? seedByName[mName] : null;
               const matchedProxy = mName ? proxyByTargetMap.get(mName) : null;
-              const sheetPhotoRaw = (m["ลิงก์รูปถ่าย"] || m["รูปถ่าย"] || m["รูป"] || m["ภาพ"] || "").toString().trim();
-              const realPhoto = (sheetPhotoRaw && !sheetPhotoRaw.startsWith("=IMAGE") && !sheetPhotoRaw.includes("monk_avatar.jpg"))
-                ? sheetPhotoRaw
-                : ((seedMatch && seedMatch.photo && !seedMatch.photo.includes("monk_avatar.jpg")) ? seedMatch.photo : "");
+              const sheetPhotoRaw = m._colR || m["ลิงก์รูปถ่าย"] || m["รูปถ่าย"] || m["รูป"] || m["ภาพ"] || "";
+              const realPhoto = resolveInvitedPhoto(sheetPhotoRaw, seedMatch ? seedMatch.photo : "", mId, mName);
 
               const rawColJ = (m._colJ !== undefined && m._colJ !== null) ? m._colJ : m["ที่พัก / โรงแรม"];
               const rawHotel = (rawColJ !== undefined && rawColJ !== null) ? rawColJ.toString().trim() : "";

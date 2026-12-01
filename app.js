@@ -3660,7 +3660,19 @@ async function fetchLiveDataFromSheet(notify = false) {
             ? normalizeDriveImageUrl(rawSheetPhoto)
             : (localPrev?.photo || "");
 
-          const sheetProxyName = (w["ชื่อพระที่รับแทน"] || w["รับแทนพระ"] || w._colK || w.proxyForName || localPrev?.proxyForName || "").toString().trim();
+          // อ้างอิงคอลัมน์ K (ชื่อพระที่รับแทน) จาก Google Sheet เป็นหลัก: หากในชีตลบออกเป็นค่าว่าง ต้องล้างค่าแคชเดิมด้วย
+          const hasSheetProxyCol = (w._colK !== undefined && w._colK !== null)
+            || Object.prototype.hasOwnProperty.call(w, "ชื่อพระที่รับแทน")
+            || Object.prototype.hasOwnProperty.call(w, "รับแทนพระ");
+          const rawSheetProxy = (w["ชื่อพระที่รับแทน"] !== undefined && w["ชื่อพระที่รับแทน"] !== null)
+            ? w["ชื่อพระที่รับแทน"]
+            : ((w._colK !== undefined && w._colK !== null) ? w._colK : (w["รับแทนพระ"] ?? w.proxyForName ?? ""));
+          const sheetProxyName = hasSheetProxyCol
+            ? String(rawSheetProxy || "").trim()
+            : String(rawSheetProxy || localPrev?.proxyForName || "").trim();
+          const resolvedProxyId = sheetProxyName
+            ? (localPrev && (localPrev.proxyForName || "").trim() === sheetProxyName ? (localPrev.proxyForId || "") : "")
+            : "";
 
           uniqueWalkins.push({
             id: wId,
@@ -3671,7 +3683,7 @@ async function fetchLiveDataFromSheet(notify = false) {
             province: w["จังหวัด"] || w.province || "ไม่ระบุ",
             phone: w["เบอร์โทรศัพท์"] || w["เบอร์โทร"] || w.phone || "-",
             proxyForName: sheetProxyName,
-            proxyForId: localPrev?.proxyForId || "",
+            proxyForId: resolvedProxyId,
             photo: photoCandidate,
             status: w["สถานะลงทะเบียน"] || w["สถานะ"] || "ลงทะเบียนแล้ว",
             registeredAt: w["เวลาที่ลงทะเบียน"] || w["เวลาลงทะเบียน"] || w.registeredAt || ""
@@ -3723,10 +3735,13 @@ async function fetchLiveDataFromSheet(notify = false) {
               const st = (live["สถานะลงทะเบียน"] || live["สถานะการลงทะเบียน"] || live.status || "").toString().trim();
               const isReg = (st === "ลงทะเบียนแล้ว");
               const sl = (live["สถานะรับใบปวารณา"] || live["สถานะใบปวารณา"] || live.slipStatus || "").toString().trim();
-              const rawSouvSt = (live["สถานะรับของชำร่วย"] || live._colP || live.souvenirStatus || "").toString().trim();
-              const sheetColQ = (live._colQ || live["ผู้รับของชำร่วยแทน"] || live.souvenirProxyBy || "").toString().trim();
+              const rawSouvSt = (live._colP !== undefined && live._colP !== null) ? live._colP : (live["สถานะรับของชำร่วย"] ?? live.souvenirStatus ?? "");
+              const rawSheetColQ = (live._colQ !== undefined && live._colQ !== null)
+                ? live._colQ
+                : (live["ผู้รับของชำร่วยแทน"] ?? live["พระที่รับแทน"] ?? live.souvenirProxyBy ?? "");
+              const sheetColQ = (rawSheetColQ && String(rawSheetColQ) !== "#N/A") ? String(rawSheetColQ).trim() : "";
               const proxyReceiverName = (matchedProxy && matchedProxy.name) ? matchedProxy.name.toString().trim() : sheetColQ;
-              const isSouvDone = isReg || rawSouvSt === "รับของชำร่วยแล้ว" || proxyReceiverName !== "";
+              const isSouvDone = isReg || String(rawSouvSt).trim() === "รับของชำร่วยแล้ว" || proxyReceiverName !== "";
 
               const rawLiveHotel = ((live._colJ !== undefined && live._colJ !== null) ? live._colJ : (live["ที่พัก / โรงแรม"] || "")).toString().trim();
               const cleanLiveHotel = (rawLiveHotel === "#N/A" || rawLiveHotel.toLowerCase() === "null") ? "" : rawLiveHotel;
@@ -3767,8 +3782,10 @@ async function fetchLiveDataFromSheet(notify = false) {
               const rawColO = (m._colO !== undefined && m._colO !== null && m._colO !== "") ? m._colO : (m["ประเภทของชำร่วย"] || m["ของชำร่วย"] || m.souvenirType || seedMatch?.souvenirType || "");
               const cleanSouvType = (rawColO || "").toString().trim();
 
-              const rawColP = (m._colP !== undefined && m._colP !== null) ? m._colP : (m["สถานะรับของชำร่วย"] || m.souvenirStatus || "");
-              const rawColQ = (m._colQ !== undefined && m._colQ !== null && m._colQ !== "") ? m._colQ : (m["ผู้รับของชำร่วยแทน"] || m.souvenirProxyBy || "");
+              const rawColP = (m._colP !== undefined && m._colP !== null) ? m._colP : (m["สถานะรับของชำร่วย"] ?? m.souvenirStatus ?? "");
+              const rawColQ = (m._colQ !== undefined && m._colQ !== null)
+                ? m._colQ
+                : (m["ผู้รับของชำร่วยแทน"] !== undefined ? m["ผู้รับของชำร่วยแทน"] : (m["พระที่รับแทน"] !== undefined ? m["พระที่รับแทน"] : (m.souvenirProxyBy ?? "")));
               const cleanColQ = (rawColQ && String(rawColQ) !== "#N/A") ? String(rawColQ).trim() : "";
               const proxyReceiverName = (matchedProxy && matchedProxy.name) ? matchedProxy.name.toString().trim() : cleanColQ;
 

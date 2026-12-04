@@ -2095,11 +2095,10 @@ function displayWalkinMonkForm(searchCard, walkinObj = null, cardData = null) {
     if (provinceInput) provinceInput.value = existing.province || "";
     if (phoneInput) phoneInput.value = existing.phone || "";
 
-    // ตั้งค่าข้อมูลรับแทน & สิทธิ์รับของที่ระลึก
+    // ตั้งค่าข้อมูลรับแทน (กรณีเคยระบุไว้)
     setWalkinProxyFormState(
       existing.proxyForName || "",
       existing.proxyForId || "",
-      !!existing.souvenirEligible,
       existing.proxyForWalkinName || ""
     );
     populateWalkinOtherDatalist(existing.name || "");
@@ -2138,8 +2137,8 @@ function displayWalkinMonkForm(searchCard, walkinObj = null, cardData = null) {
     if (provinceInput) provinceInput.value = "";
     if (phoneInput) phoneInput.value = "";
 
-    // รีเซ็ตช่องรับแทน & สิทธิ์รับของที่ระลึกสำหรับรายการใหม่
-    setWalkinProxyFormState("", "", false, "");
+    // รีเซ็ตช่องรับแทนสำหรับรายการใหม่
+    setWalkinProxyFormState("", "", "");
     populateWalkinOtherDatalist("");
 
     if (btnSave) {
@@ -2158,7 +2157,6 @@ window.displayWalkinMonkForm = displayWalkinMonkForm;
 // ระบบค้นหาและเลือกรับของชำร่วยแทนพระที่นิมนต์ (Column C + ยังไม่ได้รับของชำร่วย)
 // ==========================================================================
 function setupWalkinProxyControls() {
-  const chkEligible = document.getElementById("walkinSouvenirEligible");
   const chkProxy = document.getElementById("walkinIsProxy");
   const chkProxyOther = document.getElementById("walkinIsProxyOther");
   const container = document.getElementById("walkinProxyContainer");
@@ -2179,20 +2177,10 @@ function setupWalkinProxyControls() {
     if (otherContainer) otherContainer.style.display = "none";
   };
 
-  // เลือกได้อย่างใดอย่างหนึ่ง: เมื่อติ๊กเลือก 1 ตัวเลือก ให้ยกเลิกและล้างค่าอีก 2 ตัวเลือกอัตโนมัติ
-  if (chkEligible) {
-    chkEligible.addEventListener("change", () => {
-      if (chkEligible.checked) {
-        clearInvitedProxyMode();
-        clearOtherProxyMode();
-      }
-    });
-  }
-
+  // เลือกได้อย่างใดอย่างหนึ่ง: เมื่อติ๊กเลือก 1 ตัวเลือก ให้ยกเลิกและล้างค่าอีกตัวเลือกอัตโนมัติ
   if (chkProxy) {
     chkProxy.addEventListener("change", () => {
       if (chkProxy.checked) {
-        if (chkEligible) chkEligible.checked = false;
         clearOtherProxyMode();
         if (container) container.style.display = "block";
         if (searchInput) {
@@ -2209,7 +2197,6 @@ function setupWalkinProxyControls() {
   if (chkProxyOther) {
     chkProxyOther.addEventListener("change", () => {
       if (chkProxyOther.checked) {
-        if (chkEligible) chkEligible.checked = false;
         clearInvitedProxyMode();
         if (otherContainer) otherContainer.style.display = "block";
         if (otherInput) otherInput.focus();
@@ -2348,8 +2335,7 @@ function populateWalkinOtherDatalist(excludeName = "") {
   });
 }
 
-function setWalkinProxyFormState(proxyForName = "", proxyForId = "", souvenirEligible = false, proxyForWalkinName = "") {
-  const chkEligible = document.getElementById("walkinSouvenirEligible");
+function setWalkinProxyFormState(proxyForName = "", proxyForId = "", proxyForWalkinName = "") {
   const chkProxy = document.getElementById("walkinIsProxy");
   const chkProxyOther = document.getElementById("walkinIsProxyOther");
   const container = document.getElementById("walkinProxyContainer");
@@ -2359,7 +2345,6 @@ function setWalkinProxyFormState(proxyForName = "", proxyForId = "", souvenirEli
   const cleanOther = (proxyForWalkinName || "").toString().trim();
 
   // เลือกได้อย่างใดอย่างหนึ่งเท่านั้น
-  if (chkEligible) chkEligible.checked = false;
   if (chkProxy) chkProxy.checked = false;
   if (chkProxyOther) chkProxyOther.checked = false;
   if (container) container.style.display = "none";
@@ -2378,8 +2363,6 @@ function setWalkinProxyFormState(proxyForName = "", proxyForId = "", souvenirEli
     if (chkProxyOther) chkProxyOther.checked = true;
     if (otherContainer) otherContainer.style.display = "block";
     if (otherInput) otherInput.value = cleanOther;
-  } else if (souvenirEligible) {
-    if (chkEligible) chkEligible.checked = true;
   }
 }
 
@@ -2391,14 +2374,12 @@ function saveWalkinMonk() {
   const temple = document.getElementById("walkinTemple").value.trim();
   const province = document.getElementById("walkinProvince").value.trim();
   const phone = document.getElementById("walkinPhone").value.trim();
-  const isSouvenirEligibleRaw = !!document.getElementById("walkinSouvenirEligible")?.checked;
   const isProxy = !!document.getElementById("walkinIsProxy")?.checked;
   const isProxyOther = !!document.getElementById("walkinIsProxyOther")?.checked;
   const typedProxyText = (document.getElementById("walkinProxySearchInput")?.value || "").trim();
   const rawProxyOtherText = (document.getElementById("walkinProxyOtherWalkinInput")?.value || "").trim();
 
-  const isSouvenirEligible = isSouvenirEligibleRaw && !isProxy && !isProxyOther;
-  const proxyForWalkinName = isProxyOther ? rawProxyOtherText : "";
+  const proxyForWalkinName = (!isProxy && isProxyOther) ? rawProxyOtherText : "";
 
   // 1. ตรวจสอบเลขประจำตัวประชาชน (Primary Key: ต้องเป็นตัวเลขครบ 13 หลักเท่านั้น)
   if (!/^\d{13}$/.test(cleanId)) {
@@ -2482,7 +2463,6 @@ function saveWalkinMonk() {
     existing.phone = phone || "-";
     existing.proxyForName = proxyForName;
     existing.proxyForId = proxyForId;
-    existing.souvenirEligible = isSouvenirEligible;
     existing.proxyForWalkinName = proxyForWalkinName;
     if (walkinPhoto) existing.photo = walkinPhoto;
     existing.status = "ลงทะเบียนแล้ว";
@@ -2530,7 +2510,6 @@ function saveWalkinMonk() {
       [
         `<strong>วัด:</strong> ${temple}`,
         `<strong>พรรษา:</strong> ${vassa || "-"}`,
-        isSouvenirEligible ? `<strong>สิทธิ์รับของที่ระลึก:</strong> ✓ มีสิทธิ์ได้รับของที่ระลึก` : "",
         proxyForName ? `<strong>รับของชำร่วยแทน (พระนิมนต์):</strong> ${proxyForName} ${proxyTargetMonk?.souvenirType ? '(ประเภท ' + proxyTargetMonk.souvenirType + ')' : ''}` : "",
         proxyForWalkinName ? `<strong>รับแทน (รับของชำร่วยที่ไม่ได้นิมนต์):</strong> ${proxyForWalkinName}` : "",
         `<strong>เวลาบันทึก:</strong> ${now}`
@@ -2550,7 +2529,6 @@ function saveWalkinMonk() {
         phone: phone || "-",
         proxyForName: proxyForName,
         proxyForId: proxyForId,
-        souvenirEligible: isSouvenirEligible ? "มีสิทธิ์ได้รับของที่ระลึก" : "",
         proxyForWalkinName: proxyForWalkinName,
         photoBase64: walkinPhoto,
         isUpdate: true,
@@ -2574,7 +2552,6 @@ function saveWalkinMonk() {
       phone: phone || "-",
       proxyForName: proxyForName,
       proxyForId: proxyForId,
-      souvenirEligible: isSouvenirEligible,
       proxyForWalkinName: proxyForWalkinName,
       photo: walkinPhoto,
       status: "ลงทะเบียนแล้ว",
@@ -2605,7 +2582,6 @@ function saveWalkinMonk() {
         `<strong>รหัส:</strong> ${newMonk.id}`,
         `<strong>วัด:</strong> ${temple}`,
         `<strong>พรรษา:</strong> ${vassa || "-"}`,
-        isSouvenirEligible ? `<strong>สิทธิ์รับของที่ระลึก:</strong> ✓ มีสิทธิ์ได้รับของที่ระลึก` : "",
         proxyForName ? `<strong>รับของชำร่วยแทน (พระนิมนต์):</strong> ${proxyForName} ${proxyTargetMonk?.souvenirType ? '(ประเภท ' + proxyTargetMonk.souvenirType + ')' : ''}` : "",
         proxyForWalkinName ? `<strong>รับแทน (รับของชำร่วยที่ไม่ได้นิมนต์):</strong> ${proxyForWalkinName}` : "",
         `<strong>เวลาบันทึก:</strong> ${now}`
@@ -2620,7 +2596,6 @@ function saveWalkinMonk() {
         idCard: cleanId,
         proxyForName: proxyForName,
         proxyForId: proxyForId,
-        souvenirEligible: isSouvenirEligible ? "มีสิทธิ์ได้รับของที่ระลึก" : "",
         proxyForWalkinName: proxyForWalkinName,
         photoBase64: walkinPhoto,
         isUpdate: false
@@ -3649,24 +3624,19 @@ function renderReportTable() {
         <th>พรรษา</th>
         <th>จังหวัด</th>
         <th>เบอร์โทร</th>
-        <th>สิทธิ์รับของที่ระลึก</th>
         <th>รับแทน (พระนิมนต์)</th>
-        <th>รับแทน (นอกรายชื่อ)</th>
+        <th>รับแทน (ไม่ได้นิมนต์)</th>
         <th>เวลาลงทะเบียน</th>
       </tr>
     `;
 
     const filteredWalkin = state.walkinMonks.filter(m => {
-      const eligLabel = m.souvenirEligible ? "มีสิทธิ์ได้รับของที่ระลึก" : "";
-      const hay = `${m.id || ""} ${m.name || ""} ${m.temple || ""} ${m.province || ""} ${m.phone || ""} ${eligLabel} ${m.proxyForName || ""} ${m.proxyForWalkinName || ""}`.toLowerCase();
+      const hay = `${m.id || ""} ${m.name || ""} ${m.temple || ""} ${m.province || ""} ${m.phone || ""} ${m.proxyForName || ""} ${m.proxyForWalkinName || ""}`.toLowerCase();
       return !search || hay.includes(search);
     });
 
     filteredWalkin.forEach((m, idx) => {
       const tr = document.createElement("tr");
-      const eligBadge = m.souvenirEligible
-        ? `<span class="status-badge registered">✓ มีสิทธิ์</span>`
-        : `<span style="color:#94a3b8;">-</span>`;
       tr.innerHTML = `
         <td>${idx + 1}</td>
         <td><code>${m.id}</code></td>
@@ -3675,9 +3645,8 @@ function renderReportTable() {
         <td>${m.vassa}</td>
         <td>${m.province}</td>
         <td>${m.phone}</td>
-        <td>${eligBadge}</td>
         <td style="color: ${m.proxyForName ? '#92400e' : '#94a3b8'}; font-weight: ${m.proxyForName ? '600' : '400'};">${m.proxyForName || '-'}</td>
-        <td style="color: ${m.proxyForWalkinName ? '#92400e' : '#94a3b8'}; font-weight: ${m.proxyForWalkinName ? '600' : '400'};">${m.proxyForWalkinName || '-'}</td>
+        <td style="color: ${m.proxyForWalkinName ? '#dc2626' : '#94a3b8'}; font-weight: ${m.proxyForWalkinName ? '600' : '400'};">${m.proxyForWalkinName || '-'}</td>
         <td>${formatBangkokDateTime(m.registeredAt) || '-'}</td>
       `;
       tbody.appendChild(tr);
@@ -3767,10 +3736,9 @@ function exportDataToCsv() {
     });
   } else if (state.activeReportTab === "walkin") {
     filename = "ลงทะเบียนพระนอกรายชื่อ.csv";
-    csvContent += "รหัส,ชื่อ_ฉายา,วัด,พรรษา,จังหวัด,เบอร์โทรศัพท์,สิทธิ์รับของที่ระลึก,รับแทนพระที่นิมนต์,รับแทนพระนอกรายชื่ออื่น,เวลาลงทะเบียน\n";
+    csvContent += "รหัส,ชื่อ_ฉายา,วัด,พรรษา,จังหวัด,เบอร์โทรศัพท์,รับแทนพระที่นิมนต์,รับแทนที่ไม่ได้นิมนต์,เวลาลงทะเบียน\n";
     state.walkinMonks.forEach(m => {
-      const eligText = m.souvenirEligible ? "มีสิทธิ์ได้รับของที่ระลึก" : "-";
-      csvContent += `"${m.id}","${m.name || ''}","${m.temple || ''}","${m.vassa || 0}","${m.province || ''}","${m.phone || ''}","${eligText}","${m.proxyForName || ''}","${m.proxyForWalkinName || ''}","${formatBangkokDateTime(m.registeredAt) || ''}"\n`;
+      csvContent += `"${m.id}","${m.name || ''}","${m.temple || ''}","${m.vassa || 0}","${m.province || ''}","${m.phone || ''}","${m.proxyForName || ''}","${m.proxyForWalkinName || ''}","${formatBangkokDateTime(m.registeredAt) || ''}"\n`;
     });
   } else if (state.activeReportTab === "lay") {
     filename = "ลงทะเบียนญาติโยม.csv";
@@ -3976,24 +3944,24 @@ async function fetchLiveDataFromSheet(notify = false) {
             ? (localPrev && (localPrev.proxyForName || "").trim() === sheetProxyName ? (localPrev.proxyForId || "") : "")
             : "";
 
-          const hasSheetEligibleCol = (w._colL !== undefined && w._colL !== null)
-            || Object.prototype.hasOwnProperty.call(w, "สิทธิ์รับของที่ระลึก (นอกรายชื่อ)");
-          const rawSheetEligible = (w["สิทธิ์รับของที่ระลึก (นอกรายชื่อ)"] !== undefined && w["สิทธิ์รับของที่ระลึก (นอกรายชื่อ)"] !== null)
-            ? w["สิทธิ์รับของที่ระลึก (นอกรายชื่อ)"]
-            : (w._colL ?? w.souvenirEligible ?? "");
-          const sheetEligibleStr = String(rawSheetEligible || "").trim();
-          const hasSouvenirEligible = hasSheetEligibleCol
-            ? (sheetEligibleStr !== "" && sheetEligibleStr !== "false" && sheetEligibleStr !== "-")
-            : !!localPrev?.souvenirEligible;
-
-          const hasSheetProxyWalkinCol = (w._colM !== undefined && w._colM !== null)
+          const hasSheetProxyWalkinCol = (w._colL !== undefined && w._colL !== null)
+            || (w._colM !== undefined && w._colM !== null)
+            || Object.prototype.hasOwnProperty.call(w, "รับแทน (รับของชำร่วยที่ไม่ได้นิมนต์)")
             || Object.prototype.hasOwnProperty.call(w, "รับแทนพระนอกรายชื่ออื่น");
-          const rawSheetProxyWalkin = (w["รับแทนพระนอกรายชื่ออื่น"] !== undefined && w["รับแทนพระนอกรายชื่ออื่น"] !== null)
-            ? w["รับแทนพระนอกรายชื่ออื่น"]
-            : (w._colM ?? w.proxyForWalkinName ?? "");
-          const sheetProxyWalkinName = hasSheetProxyWalkinCol
-            ? String(rawSheetProxyWalkin || "").trim()
-            : String(rawSheetProxyWalkin || localPrev?.proxyForWalkinName || "").trim();
+          const rawNamedOther = (w["รับแทน (รับของชำร่วยที่ไม่ได้นิมนต์)"] !== undefined && w["รับแทน (รับของชำร่วยที่ไม่ได้นิมนต์)"] !== null)
+            ? w["รับแทน (รับของชำร่วยที่ไม่ได้นิมนต์)"]
+            : w["รับแทนพระนอกรายชื่ออื่น"];
+          const rawColL = (w._colL !== undefined && w._colL !== null && String(w._colL).trim() !== "มีสิทธิ์ได้รับของที่ระลึก")
+            ? w._colL
+            : "";
+          const rawSheetProxyWalkin = (rawNamedOther !== undefined && rawNamedOther !== null)
+            ? rawNamedOther
+            : ((rawColL !== "") ? rawColL : (w._colM ?? w.proxyForWalkinName ?? ""));
+          const sheetProxyWalkinName = sheetProxyName
+            ? ""
+            : (hasSheetProxyWalkinCol
+              ? String(rawSheetProxyWalkin || "").trim()
+              : String(rawSheetProxyWalkin || localPrev?.proxyForWalkinName || "").trim());
 
           uniqueWalkins.push({
             id: wId,
@@ -4005,7 +3973,6 @@ async function fetchLiveDataFromSheet(notify = false) {
             phone: w["เบอร์โทรศัพท์"] || w["เบอร์โทร"] || w.phone || "-",
             proxyForName: sheetProxyName,
             proxyForId: resolvedProxyId,
-            souvenirEligible: hasSouvenirEligible,
             proxyForWalkinName: sheetProxyWalkinName,
             photo: photoCandidate,
             status: w["สถานะลงทะเบียน"] || w["สถานะ"] || "ลงทะเบียนแล้ว",

@@ -2470,7 +2470,7 @@ function saveWalkinMonk() {
         `<strong>พรรษา:</strong> ${vassa || "-"}`,
         isSouvenirEligible ? `<strong>สิทธิ์รับของที่ระลึก:</strong> ✓ มีสิทธิ์ได้รับของที่ระลึก` : "",
         proxyForName ? `<strong>รับของชำร่วยแทน (พระนิมนต์):</strong> ${proxyForName} ${proxyTargetMonk?.souvenirType ? '(ประเภท ' + proxyTargetMonk.souvenirType + ')' : ''}` : "",
-        proxyForWalkinName ? `<strong>รับแทนพระนอกรายชื่ออื่น:</strong> ${proxyForWalkinName}` : "",
+        proxyForWalkinName ? `<strong>รับแทน (รับของชำร่วยที่ไม่ได้นิมนต์):</strong> ${proxyForWalkinName}` : "",
         `<strong>เวลาบันทึก:</strong> ${now}`
       ]
     );
@@ -2545,7 +2545,7 @@ function saveWalkinMonk() {
         `<strong>พรรษา:</strong> ${vassa || "-"}`,
         isSouvenirEligible ? `<strong>สิทธิ์รับของที่ระลึก:</strong> ✓ มีสิทธิ์ได้รับของที่ระลึก` : "",
         proxyForName ? `<strong>รับของชำร่วยแทน (พระนิมนต์):</strong> ${proxyForName} ${proxyTargetMonk?.souvenirType ? '(ประเภท ' + proxyTargetMonk.souvenirType + ')' : ''}` : "",
-        proxyForWalkinName ? `<strong>รับแทนพระนอกรายชื่ออื่น:</strong> ${proxyForWalkinName}` : "",
+        proxyForWalkinName ? `<strong>รับแทน (รับของชำร่วยที่ไม่ได้นิมนต์):</strong> ${proxyForWalkinName}` : "",
         `<strong>เวลาบันทึก:</strong> ${now}`
       ]
     );

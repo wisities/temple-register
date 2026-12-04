@@ -2158,14 +2158,42 @@ window.displayWalkinMonkForm = displayWalkinMonkForm;
 // ระบบค้นหาและเลือกรับของชำร่วยแทนพระที่นิมนต์ (Column C + ยังไม่ได้รับของชำร่วย)
 // ==========================================================================
 function setupWalkinProxyControls() {
+  const chkEligible = document.getElementById("walkinSouvenirEligible");
   const chkProxy = document.getElementById("walkinIsProxy");
+  const chkProxyOther = document.getElementById("walkinIsProxyOther");
   const container = document.getElementById("walkinProxyContainer");
+  const otherContainer = document.getElementById("walkinProxyOtherContainer");
+  const otherInput = document.getElementById("walkinProxyOtherWalkinInput");
   const searchInput = document.getElementById("walkinProxySearchInput");
   const dropdown = document.getElementById("walkinProxyDropdown");
+
+  const clearInvitedProxyMode = () => {
+    if (chkProxy) chkProxy.checked = false;
+    clearWalkinProxySelection();
+    if (container) container.style.display = "none";
+  };
+
+  const clearOtherProxyMode = () => {
+    if (chkProxyOther) chkProxyOther.checked = false;
+    if (otherInput) otherInput.value = "";
+    if (otherContainer) otherContainer.style.display = "none";
+  };
+
+  // เลือกได้อย่างใดอย่างหนึ่ง: เมื่อติ๊กเลือก 1 ตัวเลือก ให้ยกเลิกและล้างค่าอีก 2 ตัวเลือกอัตโนมัติ
+  if (chkEligible) {
+    chkEligible.addEventListener("change", () => {
+      if (chkEligible.checked) {
+        clearInvitedProxyMode();
+        clearOtherProxyMode();
+      }
+    });
+  }
 
   if (chkProxy) {
     chkProxy.addEventListener("change", () => {
       if (chkProxy.checked) {
+        if (chkEligible) chkEligible.checked = false;
+        clearOtherProxyMode();
         if (container) container.style.display = "block";
         if (searchInput) {
           searchInput.focus();
@@ -2174,6 +2202,20 @@ function setupWalkinProxyControls() {
       } else {
         clearWalkinProxySelection();
         if (container) container.style.display = "none";
+      }
+    });
+  }
+
+  if (chkProxyOther) {
+    chkProxyOther.addEventListener("change", () => {
+      if (chkProxyOther.checked) {
+        if (chkEligible) chkEligible.checked = false;
+        clearInvitedProxyMode();
+        if (otherContainer) otherContainer.style.display = "block";
+        if (otherInput) otherInput.focus();
+      } else {
+        if (otherInput) otherInput.value = "";
+        if (otherContainer) otherContainer.style.display = "none";
       }
     });
   }
@@ -2309,13 +2351,21 @@ function populateWalkinOtherDatalist(excludeName = "") {
 function setWalkinProxyFormState(proxyForName = "", proxyForId = "", souvenirEligible = false, proxyForWalkinName = "") {
   const chkEligible = document.getElementById("walkinSouvenirEligible");
   const chkProxy = document.getElementById("walkinIsProxy");
+  const chkProxyOther = document.getElementById("walkinIsProxyOther");
   const container = document.getElementById("walkinProxyContainer");
+  const otherContainer = document.getElementById("walkinProxyOtherContainer");
   const otherInput = document.getElementById("walkinProxyOtherWalkinInput");
   const cleanName = (proxyForName || "").toString().trim();
   const cleanOther = (proxyForWalkinName || "").toString().trim();
 
-  if (chkEligible) chkEligible.checked = !!souvenirEligible;
-  if (otherInput) otherInput.value = cleanOther;
+  // เลือกได้อย่างใดอย่างหนึ่งเท่านั้น
+  if (chkEligible) chkEligible.checked = false;
+  if (chkProxy) chkProxy.checked = false;
+  if (chkProxyOther) chkProxyOther.checked = false;
+  if (container) container.style.display = "none";
+  if (otherContainer) otherContainer.style.display = "none";
+  if (otherInput) otherInput.value = "";
+  clearWalkinProxySelection();
 
   if (cleanName) {
     if (chkProxy) chkProxy.checked = true;
@@ -2324,10 +2374,12 @@ function setWalkinProxyFormState(proxyForName = "", proxyForId = "", souvenirEli
       (proxyForId && m.id === proxyForId) || ((m.name || "").trim() === cleanName)
     ) || { id: proxyForId || "", name: cleanName, temple: "-", souvenirType: "-" };
     selectWalkinProxyMonk(found);
-  } else {
-    if (chkProxy) chkProxy.checked = false;
-    if (container) container.style.display = "none";
-    clearWalkinProxySelection();
+  } else if (cleanOther) {
+    if (chkProxyOther) chkProxyOther.checked = true;
+    if (otherContainer) otherContainer.style.display = "block";
+    if (otherInput) otherInput.value = cleanOther;
+  } else if (souvenirEligible) {
+    if (chkEligible) chkEligible.checked = true;
   }
 }
 
@@ -2339,10 +2391,14 @@ function saveWalkinMonk() {
   const temple = document.getElementById("walkinTemple").value.trim();
   const province = document.getElementById("walkinProvince").value.trim();
   const phone = document.getElementById("walkinPhone").value.trim();
-  const isSouvenirEligible = !!document.getElementById("walkinSouvenirEligible")?.checked;
+  const isSouvenirEligibleRaw = !!document.getElementById("walkinSouvenirEligible")?.checked;
   const isProxy = !!document.getElementById("walkinIsProxy")?.checked;
+  const isProxyOther = !!document.getElementById("walkinIsProxyOther")?.checked;
   const typedProxyText = (document.getElementById("walkinProxySearchInput")?.value || "").trim();
-  const proxyForWalkinName = (document.getElementById("walkinProxyOtherWalkinInput")?.value || "").trim();
+  const rawProxyOtherText = (document.getElementById("walkinProxyOtherWalkinInput")?.value || "").trim();
+
+  const isSouvenirEligible = isSouvenirEligibleRaw && !isProxy && !isProxyOther;
+  const proxyForWalkinName = isProxyOther ? rawProxyOtherText : "";
 
   // 1. ตรวจสอบเลขประจำตัวประชาชน (Primary Key: ต้องเป็นตัวเลขครบ 13 หลักเท่านั้น)
   if (!/^\d{13}$/.test(cleanId)) {
@@ -2382,6 +2438,12 @@ function saveWalkinMonk() {
     }
     proxyForName = proxyTargetMonk.name.trim();
     proxyForId = proxyTargetMonk.id || "";
+  }
+
+  if (isProxyOther && !proxyForWalkinName) {
+    showToast("⚠️ กรุณาพิมพ์ชื่อพระที่ไม่ได้นิมนต์ที่ต้องการรับแทน", "warning");
+    document.getElementById("walkinProxyOtherWalkinInput")?.focus();
+    return;
   }
 
   // 2. ตรวจสอบว่ามีอยู่ในรายนามพระสงฆ์ที่นิมนต์หรือไม่

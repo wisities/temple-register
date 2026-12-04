@@ -425,8 +425,11 @@
                     <input type="text" id="walkinPhone" class="input-control" placeholder="08x-xxx-xxxx">
                   </div>
 
-                  <!-- ส่วนของที่ระลึก & การรับแทน -->
+                  <!-- ส่วนของที่ระลึก & การรับแทน (เลือกได้อย่างใดอย่างหนึ่ง) -->
                   <div class="info-item full-width" style="background: #fdf8f0; border: 1px solid #d6bfa9; border-radius: 8px; padding: 0.75rem 0.85rem; margin-top: 0.25rem;">
+                    <div style="font-size: 0.75rem; color: #78716c; margin-bottom: 0.45rem; font-weight: 600;">
+                      เลือกได้อย่างใดอย่างหนึ่ง (หากไม่มีสิทธิ์หรือไม่รับแทน ให้เว้นว่างไว้):
+                    </div>
                     <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: #065f46; cursor: pointer; font-size: 0.9rem; user-select: none; margin-bottom: 0.5rem;">
                       <input type="checkbox" id="walkinSouvenirEligible" style="width: 17px; height: 17px; accent-color: #059669; cursor: pointer;">
                       <span>🎁 พระนอกรายชื่อที่มีสิทธิ์ได้รับของที่ระลึก</span>
@@ -453,13 +456,16 @@
                       </div>
                     </div>
                     <div style="margin-top: 0.65rem; padding-top: 0.65rem; border-top: 1px dashed #d6bfa9;">
-                      <label for="walkinProxyOtherWalkinInput" class="info-label" style="font-weight: 700; color: #dc2626; display: block; margin-bottom: 0.25rem;">
-                        ✍️ รับแทน (รับของชำร่วยที่ไม่ได้นิมนต์):
+                      <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 700; color: #dc2626; cursor: pointer; font-size: 0.9rem; user-select: none;">
+                        <input type="checkbox" id="walkinIsProxyOther" style="width: 17px; height: 17px; accent-color: #dc2626; cursor: pointer;">
+                        <span>✍️ รับแทน (รับของชำร่วยที่ไม่ได้นิมนต์)</span>
                       </label>
-                      <input type="text" id="walkinProxyOtherWalkinInput" class="input-control" list="walkinOtherList"
-                        autocomplete="off" placeholder="พิมพ์ชื่อพระที่ไม่ได้นิมนต์ที่ต้องการรับแทน (เช่น พระสมศักดิ์)..."
-                        style="background: #fff; font-weight: 600;">
-                      <datalist id="walkinOtherList"></datalist>
+                      <div id="walkinProxyOtherContainer" style="display: none; margin-top: 0.55rem;">
+                        <input type="text" id="walkinProxyOtherWalkinInput" class="input-control" list="walkinOtherList"
+                          autocomplete="off" placeholder="พิมพ์ชื่อพระที่ไม่ได้นิมนต์ที่ต้องการรับแทน (เช่น พระสมศักดิ์)..."
+                          style="background: #fff; font-weight: 600;">
+                        <datalist id="walkinOtherList"></datalist>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -1201,8 +1207,8 @@
   <div id="toastContainer" class="toast-container"></div>
 
   <!-- Scripts with Cache Buster -->
-  <script src="monks_data.js?v=20261204_2"></script>
-  <script src="app.js?v=20261204_2"></script>
+  <script src="monks_data.js?v=20261204_3"></script>
+  <script src="app.js?v=20261204_3"></script>
 </body>
 
 </html>

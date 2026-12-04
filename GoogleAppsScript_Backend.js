@@ -187,22 +187,24 @@ function setupSheets(ss) {
   sheet1.setFrozenRows(1);
   ensureProxyLookupColumnQ(sheet1, true);
 
-  // 2. ลงทะเบียนพระนอกรายชื่อ (คอลัมน์ A ถึง K)
+  // 2. ลงทะเบียนพระนอกรายชื่อ (คอลัมน์ A ถึง M)
   let sheet2 = ss.getSheetByName(SHEET_NAMES.WALKIN_MONKS);
   if (!sheet2) sheet2 = ss.insertSheet(SHEET_NAMES.WALKIN_MONKS);
   const h2 = [
     [
-      "รหัส",                 // A (1)
-      "เลขบัตรประชาชน",        // B (2)
-      "ชื่อ / ฉายา",          // C (3)
-      "ชื่อวัด",               // D (4)
-      "พรรษา",                // E (5)
-      "จังหวัด",              // F (6)
-      "เบอร์โทรศัพท์",         // G (7)
-      "สถานะลงทะเบียน",        // H (8)
-      "เวลาที่ลงทะเบียน",      // I (9)
-      "ลิงก์รูปถ่าย",          // J (10)
-      "ชื่อพระที่รับแทน"       // K (11)
+      "รหัส",                             // A (1)
+      "เลขบัตรประชาชน",                    // B (2)
+      "ชื่อ / ฉายา",                      // C (3)
+      "ชื่อวัด",                           // D (4)
+      "พรรษา",                            // E (5)
+      "จังหวัด",                          // F (6)
+      "เบอร์โทรศัพท์",                     // G (7)
+      "สถานะลงทะเบียน",                    // H (8)
+      "เวลาที่ลงทะเบียน",                  // I (9)
+      "ลิงก์รูปถ่าย",                      // J (10)
+      "ชื่อพระที่รับแทน",                   // K (11)
+      "สิทธิ์รับของที่ระลึก (นอกรายชื่อ)",  // L (12)
+      "รับแทนพระนอกรายชื่ออื่น"             // M (13)
     ]
   ];
   sheet2.getRange(1, 1, 1, h2[0].length).setValues(h2)
@@ -625,6 +627,12 @@ function registerWalkinMonk(ss, data) {
   if (!sheet.getRange(1, 11).getValue()) {
     sheet.getRange(1, 11).setValue("ชื่อพระที่รับแทน").setFontWeight("bold");
   }
+  if (!sheet.getRange(1, 12).getValue()) {
+    sheet.getRange(1, 12).setValue("สิทธิ์รับของที่ระลึก (นอกรายชื่อ)").setFontWeight("bold");
+  }
+  if (!sheet.getRange(1, 13).getValue()) {
+    sheet.getRange(1, 13).setValue("รับแทนพระนอกรายชื่ออื่น").setFontWeight("bold");
+  }
 
   const now = Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyy-MM-dd HH:mm:ss");
   const newId = "WK" + Utilities.formatDate(new Date(), "Asia/Bangkok", "yyyyMMdd-HHmmss");
@@ -634,6 +642,10 @@ function registerWalkinMonk(ss, data) {
   const searchTemple = String(data.temple || "").trim().toLowerCase();
   const proxyForName = String(data.proxyForName || "").trim();
   const proxyForId = String(data.proxyForId || "").trim();
+  const souvenirEligibleVal = (data.souvenirEligible === true || String(data.souvenirEligible || "").trim() === "มีสิทธิ์ได้รับของที่ระลึก")
+    ? "มีสิทธิ์ได้รับของที่ระลึก"
+    : "";
+  const proxyForWalkinName = String(data.proxyForWalkinName || "").trim();
 
   const dataRange = sheet.getDataRange();
   const values = dataRange.getValues();
@@ -685,7 +697,9 @@ function registerWalkinMonk(ss, data) {
       "ลงทะเบียนแล้ว",
       now,
       photoUrl,
-      proxyForName
+      proxyForName,
+      souvenirEligibleVal,
+      proxyForWalkinName
     ];
 
     sheet.getRange(primaryRowIndex, 2, 1, 1).setNumberFormat("@");
@@ -722,6 +736,8 @@ function registerWalkinMonk(ss, data) {
       isUpdate: true,
       id: existingId,
       proxyForName: proxyForName,
+      souvenirEligible: souvenirEligibleVal !== "",
+      proxyForWalkinName: proxyForWalkinName,
       message: "อัปเดตข้อมูลพระนอกรายชื่อสำเร็จ (เลขบัตรประชาชนมีในระบบแล้ว)",
       registeredAt: now
     };
@@ -748,7 +764,9 @@ function registerWalkinMonk(ss, data) {
     "ลงทะเบียนแล้ว",
     now,
     newPhotoUrl,
-    proxyForName
+    proxyForName,
+    souvenirEligibleVal,
+    proxyForWalkinName
   ];
 
   sheet.appendRow(newRow);
@@ -767,6 +785,8 @@ function registerWalkinMonk(ss, data) {
     isUpdate: false,
     id: data.id || newId,
     proxyForName: proxyForName,
+    souvenirEligible: souvenirEligibleVal !== "",
+    proxyForWalkinName: proxyForWalkinName,
     message: "บันทึกพระนอกรายชื่อสำเร็จ",
     registeredAt: now
   };
@@ -1145,6 +1165,8 @@ function getSheetDataAsJson(ss, sheetName) {
       obj["_colR"] = (row[17] !== undefined && row[17] !== null) ? String(row[17]).trim() : "";
     } else if (sheetName === SHEET_NAMES.WALKIN_MONKS) {
       obj["_colK"] = (row[10] !== undefined && row[10] !== null) ? String(row[10]).trim() : "";
+      obj["_colL"] = (row[11] !== undefined && row[11] !== null) ? String(row[11]).trim() : "";
+      obj["_colM"] = (row[12] !== undefined && row[12] !== null) ? String(row[12]).trim() : "";
     }
     list.push(obj);
   }
